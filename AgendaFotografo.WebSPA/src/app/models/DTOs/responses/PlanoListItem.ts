@@ -12,4 +12,6 @@ export class PlanoListItem {
     QtdModulos: number;
     QtdAssinantes: number;
     PadraoAutocadastro: boolean;
+    /** Plano 26: o plano Gratuito (não é excluído nem inativado, valor sempre 0, módulos não se aplicam). */
+    PlanoGratuito: boolean;
 }

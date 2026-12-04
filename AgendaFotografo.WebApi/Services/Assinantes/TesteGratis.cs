@@ -1,3 +1,5 @@
+using AgendaFotografo.Domain.Constants;
+
 namespace AgendaFotografo.WebApi.Services.Assinantes;
 
 /// <summary>
@@ -12,6 +14,12 @@ public static class TesteGratis
     /// <summary>Lê <c>Teste:DiasGratis</c>; ausente, inválido ou menor que 1 vale <see cref="DiasGratisPadrao"/>.</summary>
     public static int ObterDiasGratis(IConfiguration configuration)
         => int.TryParse(configuration["Teste:DiasGratis"], out var dias) && dias >= 1 ? dias : DiasGratisPadrao;
+
+    /// <summary>
+    /// Plano 26: só plano com valor maior que 0 e que não seja o Gratuito dá teste no autocadastro (plano de valor 0 = sem teste). Vale para
+    /// o cadastro (<c>AuthController</c>) e para o <c>DiasGratis</c> da vitrine.
+    /// </summary>
+    public static bool PlanoTemTeste(Guid planoId, decimal valor) => valor > 0 && planoId != PlanosPadrao.GratuitoId;
 
     /// <summary>Último dia do teste: hoje + (dias - 1).</summary>
     public static DateOnly CalcularTesteAte(DateOnly hoje, int dias) => hoje.AddDays(dias - 1);

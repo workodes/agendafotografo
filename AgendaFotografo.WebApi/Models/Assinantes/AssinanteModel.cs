@@ -29,12 +29,12 @@ public class AssinanteModel
     public TipoAssinante ASS_TIPO { get; set; }
 
     /// <summary>
-    /// Plano da conta (plano 24; nulo no Gratuito). Entrada só no Criar (nulo = plano do autocadastro); o Atualizar ignora (a troca é pelo
-    /// AlterarPlano).
+    /// Plano da conta (planos 24 e 26; no Gratuito é o <c>PlanosPadrao.GratuitoId</c>). Entrada só no Criar (nulo = plano do autocadastro;
+    /// o Gratuito é recusado); o Atualizar ignora (a troca é pelo AlterarPlano).
     /// </summary>
     public Guid? ASS_PLANO_ID { get; set; }
 
-    /// <summary>Somente saída: nome do plano; nulo no Gratuito.</summary>
+    /// <summary>Somente saída: nome do plano (no Gratuito também, desde o plano 26).</summary>
     public string? PlanoNome { get; set; }
 
     /// <summary>Nulo = sem prazo; 0 = teste encerrado.</summary>

@@ -28,7 +28,7 @@ public class Seed(RoleManager<IdentityRole> roleManager, UserManager<Usuario> us
 
         await GarantirAdminAsync();
 
-        // Roda sempre: planos padrão e plano dos coordenadores sem plano (plano 24)
+        // Roda sempre: planos padrão, plano das contas sem plano e contas Gratuito no plano Gratuito (planos 24 e 26)
         await GarantirPlanosPadraoAsync();
 
         // Roda sempre, depois do admin
@@ -78,25 +78,33 @@ public class Seed(RoleManager<IdentityRole> roleManager, UserManager<Usuario> us
     }
 
     /// <summary>
-    /// Idempotente (plano 24): cria, pelo Id fixo e só se não existirem, os planos "Coordenador completo" (todos os módulos do enum:
-    /// 1, 2, 4, 5, 6 e 7; o 3 é reservado) e "Fotógrafo" (só Visão da semana), com R$ 0,00, Mensal e ativos. Plano que já existe nunca é alterado (o Admin manda; módulo novo não é ligado
-    /// sozinho). Depois, toda conta Coordenador (ASS_TIPO = 1) sem plano recebe o "Coordenador completo". Um único SaveChanges; o log
-    /// traz só quantidades.
+    /// Idempotente (planos 24 e 26): cria, pelo Id fixo e só se não existirem, os planos "Gratuito" (ordem 1, sem módulos), "Fotógrafo pago"
+    /// (ordem 2, só Visão da semana) e "Organizador completo" (ordem 3, todos os módulos do enum: 1, 2, 4, 5, 6 e 7; o 3 é reservado; destaque),
+    /// todos com R$ 0,00 (decisão D8 do plano 26: o Admin ajusta os valores pela tela antes de publicar), Mensal, ativos e na vitrine. Plano
+    /// que já existe não é renomeado, reordenado nem tem os módulos alterados (o Admin manda; módulo novo não é ligado sozinho). Depois:
+    /// toda conta com plano (ASS_TIPO = 1) sem plano recebe o "Organizador completo"; toda conta Gratuito (ASS_TIPO = 2) fora do plano
+    /// Gratuito passa para ele (invariante do plano 26); e o plano do autocadastro volta para a vitrine se estiver fora dela. Um único
+    /// SaveChanges; o log traz só quantidades.
     /// </summary>
     private async Task GarantirPlanosPadraoAsync()
     {
-        var idsPadrao = new[] { PlanosPadrao.CoordenadorCompletoId, PlanosPadrao.FotografoId };
+        var idsPadrao = new[] { PlanosPadrao.GratuitoId, PlanosPadrao.FotografoId, PlanosPadrao.CoordenadorCompletoId };
         var existentes = await db.Planos.AsNoTracking().Where(p => idsPadrao.Contains(p.Id)).Select(p => p.Id).ToListAsync();
 
         var planosCriados = 0;
-        if (!existentes.Contains(PlanosPadrao.CoordenadorCompletoId))
+        if (!existentes.Contains(PlanosPadrao.GratuitoId))
         {
-            AdicionarPlano(PlanosPadrao.CoordenadorCompletoId, PlanosPadrao.CoordenadorCompletoNome, 1, Enum.GetValues<ModuloPlano>());
+            AdicionarPlano(PlanosPadrao.GratuitoId, PlanosPadrao.GratuitoNome, 1, false, []);
             planosCriados++;
         }
         if (!existentes.Contains(PlanosPadrao.FotografoId))
         {
-            AdicionarPlano(PlanosPadrao.FotografoId, PlanosPadrao.FotografoNome, 2, [ModuloPlano.VisaoSemana]);
+            AdicionarPlano(PlanosPadrao.FotografoId, PlanosPadrao.FotografoNome, 2, false, [ModuloPlano.VisaoSemana]);
+            planosCriados++;
+        }
+        if (!existentes.Contains(PlanosPadrao.CoordenadorCompletoId))
+        {
+            AdicionarPlano(PlanosPadrao.CoordenadorCompletoId, PlanosPadrao.CoordenadorCompletoNome, 3, true, Enum.GetValues<ModuloPlano>());
             planosCriados++;
         }
 
@@ -106,15 +114,30 @@ public class Seed(RoleManager<IdentityRole> roleManager, UserManager<Usuario> us
         foreach (var assinante in semPlano)
             assinante.ASS_PLANO_ID = PlanosPadrao.CoordenadorCompletoId;
 
+        // Plano 26: a conta Gratuito fica ligada ao plano Gratuito (ASS_TIPO = 2 se e somente se ASS_PLANO_ID = GratuitoId)
+        var gratuitosForaDoPlano = await db.Assinantes
+            .Where(a => a.ASS_TIPO == TipoAssinante.Fotografo && (a.ASS_PLANO_ID == null || a.ASS_PLANO_ID != PlanosPadrao.GratuitoId))
+            .ToListAsync();
+        foreach (var assinante in gratuitosForaDoPlano)
+            assinante.ASS_PLANO_ID = PlanosPadrao.GratuitoId;
+
+        // Plano 26: o plano do autocadastro sempre aparece na vitrine (o recém-criado acima já nasce nela)
+        var autocadastroForaDaVitrine = await db.Planos
+            .Where(p => p.Id == PlanosPadrao.CoordenadorCompletoId && !p.PLA_MOSTRAR_LANDING)
+            .ToListAsync();
+        foreach (var plano in autocadastroForaDaVitrine)
+            plano.PLA_MOSTRAR_LANDING = true;
+
         // Um único SaveChanges: os planos são inseridos antes das contas que apontam para eles (o EF ordena pela FK)
-        if (planosCriados > 0 || semPlano.Count > 0)
+        if (planosCriados > 0 || semPlano.Count > 0 || gratuitosForaDoPlano.Count > 0 || autocadastroForaDaVitrine.Count > 0)
             await db.SaveChangesAsync();
 
-        logger.LogInformation("Planos padrão criados: {Planos}. Coordenadores colocados no plano padrão: {Assinantes}.",
-            planosCriados, semPlano.Count);
+        logger.LogInformation("Planos padrão criados: {Planos}. Contas com plano colocadas no plano padrão: {Assinantes}. " +
+            "Contas Gratuito ligadas ao plano Gratuito: {Gratuitos}. Plano do autocadastro devolvido à vitrine: {Vitrine}.",
+            planosCriados, semPlano.Count, gratuitosForaDoPlano.Count, autocadastroForaDaVitrine.Count);
     }
 
-    private void AdicionarPlano(Guid id, string nome, int ordem, IEnumerable<ModuloPlano> modulos)
+    private void AdicionarPlano(Guid id, string nome, int ordem, bool destaque, IEnumerable<ModuloPlano> modulos)
     {
         db.Planos.Add(new Plano
         {
@@ -123,9 +146,9 @@ public class Seed(RoleManager<IdentityRole> roleManager, UserManager<Usuario> us
             PLA_VALOR = 0m,
             PLA_RECORRENCIA = RecorrenciaPlano.Mensal,
             PLA_ATIVO = true,
-            PLA_MOSTRAR_LANDING = false,
+            PLA_MOSTRAR_LANDING = true,
             PLA_ORDEM = ordem,
-            PLA_DESTAQUE = false
+            PLA_DESTAQUE = destaque
         });
         foreach (var modulo in modulos)
             db.PlanoModulos.Add(new PlanoModulo { PLM_PLANO_ID = id, PLM_MODULO = modulo });

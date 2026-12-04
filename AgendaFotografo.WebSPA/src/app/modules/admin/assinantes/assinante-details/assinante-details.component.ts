@@ -14,7 +14,7 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { ActivatedRoute, Router } from '@angular/router';
 import { NgxMaskDirective, provideNgxMask } from 'ngx-mask';
 import { Observable, Subject, takeUntil } from 'rxjs';
-import { Opcao } from 'app/models/DTOs/responses/Opcao';
+import { PlanoOpcao } from 'app/models/DTOs/responses/PlanoOpcao';
 import { Assinante } from 'app/models/entities/Assinante';
 import { AssinanteService } from 'app/services/assinante.service';
 import { ORIGEM_ASSINANTE_ROTULO } from 'app/models/enums/OrigemAssinante';
@@ -51,8 +51,8 @@ export class AssinanteDetailsComponent implements OnInit, OnDestroy {
     readonly testeMin = new Date(2000, 0, 1);
     readonly testeMax = new Date(2100, 11, 31);
     readonly origemRotulo = ORIGEM_ASSINANTE_ROTULO;
-    /** Novo (plano 24): planos ativos para o select; a primeira opção é "Padrão do autocadastro" (envia null). */
-    planos: Opcao[] = [];
+    /** Novo (plano 24): planos ativos, sem o Gratuito (plano 26), para o select; a primeira opção é "Padrão do autocadastro" (envia null). */
+    planos: PlanoOpcao[] = [];
     readonly textoTeste = textoTeste;
     readonly testeEmAlerta = testeEmAlerta;
     salvando = false;
@@ -215,10 +215,10 @@ export class AssinanteDetailsComponent implements OnInit, OnDestroy {
         });
     }
 
-    /** Texto do plano na ficha: nome do plano ou Gratuito. */
+    /** Texto do plano na ficha: nome do plano ou Gratuito (plano 26: o PlanoNome vem também no Gratuito, que pode ser renomeado). */
     get textoPlano(): string {
         if (this.ehFotografo) {
-            return 'Gratuito (só vê a agenda)';
+            return `${this.assinante?.PlanoNome || 'Gratuito'} (só vê a agenda)`;
         }
         return this.assinante?.PlanoNome || 'Sem plano';
     }

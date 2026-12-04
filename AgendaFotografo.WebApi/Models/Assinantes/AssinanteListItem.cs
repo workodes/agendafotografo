@@ -17,10 +17,10 @@ public class AssinanteListItem
     public OrigemAssinante ASS_ORIGEM { get; set; }
     public TipoAssinante ASS_TIPO { get; set; }
 
-    /// <summary>Plano da conta (plano 24); nulo no Gratuito (ASS_TIPO = 2).</summary>
+    /// <summary>Plano da conta (planos 24 e 26); no Gratuito (ASS_TIPO = 2) é o <c>PlanosPadrao.GratuitoId</c>.</summary>
     public Guid? ASS_PLANO_ID { get; set; }
 
-    /// <summary>Nome do plano; nulo no Gratuito.</summary>
+    /// <summary>Nome do plano (no Gratuito também, desde o plano 26).</summary>
     public string? PlanoNome { get; set; }
 
     /// <summary>Nulo = sem prazo; 0 = teste encerrado.</summary>

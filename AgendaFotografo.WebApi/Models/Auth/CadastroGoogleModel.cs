@@ -8,6 +8,10 @@ public class CadastroGoogleModel
     public string ASS_TELEFONE { get; set; } = string.Empty;
     public string ASS_CPF_CNPJ { get; set; } = string.Empty;
 
-    /// <summary>Perfil da conta: 1 Coordenador, 2 Fotografo. Ausente ou 0 = Coordenador; outro valor = 400 "Perfil inválido.". Os dois perfis exigem CPF ou CNPJ.</summary>
-    public int ASS_TIPO { get; set; }
+    /// <summary>
+    /// Plano escolhido na vitrine (plano 26). Nulo ou vazio = plano do autocadastro ("Organizador completo"). Tem de existir, estar ativo e na
+    /// vitrine (conferido no banco); senão, 400 "Este plano não está disponível. Escolha outro plano.". O plano Gratuito cria a conta de
+    /// fotógrafo grátis (role Fotografo); qualquer outro, a conta com plano. Plano 26: o antigo <c>ASS_TIPO</c> saiu (se vier no JSON, é ignorado).
+    /// </summary>
+    public Guid? PlanoId { get; set; }
 }

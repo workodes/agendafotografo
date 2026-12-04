@@ -37,7 +37,9 @@ function valorPlanoValido(c: AbstractControl): ValidationErrors | null {
 }
 
 // Ficha do plano (Admin, plano 24), aberta no MatDrawer da lista: nome, valor, recorrência, os módulos liberados (cartões) e a
-// seção recolhida da vitrine na landing (campos guardados, ainda não exibidos). Inativar/Ativar e Excluir à esquerda do rodapé.
+// seção recolhida "Vitrine na landing". Inativar/Ativar e Excluir à esquerda do rodapé.
+// Plano 26: no Gratuito, nota no lugar dos módulos, valor travado em 0 e sem Inativar/Excluir; no plano do autocadastro,
+// "Mostrar na landing" fica marcado e travado (a API recusa desligar).
 @Component({
     standalone: true,
     selector: 'plano-details',
@@ -80,13 +82,23 @@ export class PlanoDetailsComponent implements OnInit, OnDestroy {
         return !this.plano?.Id;
     }
 
-    get podeExcluir(): boolean {
-        return !this.ehNovo && !this.plano?.PadraoAutocadastro && (this.plano?.QtdAssinantes ?? 0) === 0;
+    /** Plano 26: o plano Gratuito (não é excluído nem inativado, valor sempre 0, módulos não se aplicam). */
+    get ehGratuito(): boolean {
+        return !!this.plano?.PlanoGratuito;
     }
 
-    /** Módulos liberados, na ordem do catálogo (campos de texto da vitrine). */
+    get podeExcluir(): boolean {
+        return !this.ehNovo && !this.plano?.PadraoAutocadastro && !this.ehGratuito && (this.plano?.QtdAssinantes ?? 0) === 0;
+    }
+
+    /** Gratuito com "Mostrar na landing" desligado: ninguém consegue criar conta de fotógrafo pelo site. */
+    get gratuitoForaDaVitrine(): boolean {
+        return this.ehGratuito && !this.form.get('PLA_MOSTRAR_LANDING')?.value;
+    }
+
+    /** Módulos liberados, na ordem do catálogo (campos de texto da vitrine). O Gratuito não tem módulos. */
     get modulosLiberados(): ModuloCatalogoItem[] {
-        return this.catalogo.filter(m => this.modulos.includes(m.Modulo));
+        return this.ehGratuito ? [] : this.catalogo.filter(m => this.modulos.includes(m.Modulo));
     }
 
     ngOnInit(): void {
@@ -121,6 +133,7 @@ export class PlanoDetailsComponent implements OnInit, OnDestroy {
                 PLA_DESTAQUE: plano?.PLA_DESTAQUE ?? false,
             });
             (plano?.Modulos ?? []).forEach(m => this.textos.get(String(m.PLM_MODULO))?.setValue(m.PLM_TEXTO_LANDING ?? ''));
+            this.aplicarTravas(plano);
             this.vitrineAberta = false;
             this._title.setTitle(plano ? `Plano: ${plano.PLA_NOME}` : 'Novo plano');
         });
@@ -167,13 +180,15 @@ export class PlanoDetailsComponent implements OnInit, OnDestroy {
         const body: Plano = {
             Id: this.plano?.Id ?? null,
             PLA_NOME: nome,
-            PLA_VALOR: lerValor(v.PLA_VALOR) ?? 0,
+            // Gratuito: sempre 0 (a API recusa valor maior que zero).
+            PLA_VALOR: this.ehGratuito ? 0 : (lerValor(v.PLA_VALOR) ?? 0),
             PLA_RECORRENCIA: Number(v.PLA_RECORRENCIA),
             PLA_MOSTRAR_LANDING: !!v.PLA_MOSTRAR_LANDING,
             PLA_DESCRICAO: (v.PLA_DESCRICAO ?? '').trim() || null,
             PLA_ORDEM: Number(v.PLA_ORDEM ?? 0),
             PLA_DESTAQUE: !!v.PLA_DESTAQUE,
-            Modulos: this.modulos.map(m => ({
+            // Gratuito: os módulos não se aplicam (a API ignora o que vier).
+            Modulos: this.ehGratuito ? [] : this.modulos.map(m => ({
                 PLM_MODULO: m,
                 PLM_TEXTO_LANDING: (this.controleTexto(m)?.value ?? '').trim() || null,
             })),
@@ -237,6 +252,25 @@ export class PlanoDetailsComponent implements OnInit, OnDestroy {
 
     voltar(): void {
         this._router.navigate(['../'], { relativeTo: this._route });
+    }
+
+    // Plano 26: Gratuito = valor travado em 0; plano do autocadastro = "Mostrar na landing" marcado e travado. Os controles
+    // desabilitados entram no getRawValue do salvar. Outro plano (ou o Novo) volta tudo ao normal.
+    private aplicarTravas(plano: Plano | null | undefined): void {
+        const valor = this.form.get('PLA_VALOR')!;
+        if (plano?.PlanoGratuito) {
+            valor.setValue(0, { emitEvent: false });
+            valor.disable({ emitEvent: false });
+        } else {
+            valor.enable({ emitEvent: false });
+        }
+        const vitrine = this.form.get('PLA_MOSTRAR_LANDING')!;
+        if (plano?.PadraoAutocadastro) {
+            vitrine.setValue(true, { emitEvent: false });
+            vitrine.disable({ emitEvent: false });
+        } else {
+            vitrine.enable({ emitEvent: false });
+        }
     }
 
     // Um controle de texto por módulo do catálogo (módulo desligado guarda o texto digitado, mas não é enviado).

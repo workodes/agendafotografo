@@ -203,7 +203,7 @@ O cadastro e o login com Google usam o botão oficial (Google Identity Services,
 
 ## Landing page (`/`)
 
-- **O que é**: página estática (`AgendaFotografo.WebSPA/src/landing/`, plano 13) que o próprio Nginx do `agenda-web` entrega em `https://quemclica.com.br/`, com 200 e sem redirecionar. Os botões "Começar" levam a `/sign-up` (aba Cadastro) e "Entrar"/"Já tenho conta" a `/sign-in`. Não precisa de API, banco, volume nem variável nova.
+- **O que é**: página estática (`AgendaFotografo.WebSPA/src/landing/`, plano 13) que o próprio Nginx do `agenda-web` entrega em `https://quemclica.com.br/`, com 200 e sem redirecionar. Os botões "Começar" levam a `/sign-up` (aba Cadastro) e "Entrar"/"Já tenho conta" a `/sign-in`. Não precisa de API, banco, volume nem variável nova (só a seção "Planos" usa a API, ver "Vitrine de planos" abaixo).
 - **Como o Nginx a serve**:
   - `location = /` entrega `/landing/index.html`; `/landing/` e `/landing/index.html` respondem 301 para `/`; o resto de `/landing/` (fontes e `compartilhar.png`) só entrega arquivo existente (404 se não houver, sem cair no SPA).
   - Cache: a landing em `/`, `no-cache`; `/landing/*` e `/assets/*`, 7 dias; `robots.txt` e `sitemap.xml`, `no-cache`.
@@ -213,6 +213,8 @@ O cadastro e o login com Google usam o botão oficial (Google Identity Services,
   - O `Dockerfile` do SPA roda `nginx -t` depois de copiar o `nginx.conf`: se a configuração estiver errada, o build da imagem falha (e o site antigo continua no ar).
 - **Hospedagem alternativa (IIS, `wwwroot` da WebApi)**: **não tem a landing**. Nesse modo `/` abre o SPA, que redireciona para o login, e não há `noindex` nem `www`. A landing só existe com o Nginx do `agenda-web`.
 - **Se a imagem de compartilhamento mudar** (`landing/compartilhar.png`), trocar o nome do arquivo e o endereço no `og:image`/`twitter:image`, porque o WhatsApp e as redes guardam a prévia pelo endereço.
+- **Vitrine de planos (plano 26)**: a seção "Planos" da landing chama `GET /api/Plano/Vitrine` (anônimo, 60 req/min por IP, cache de 60 s na API e `Cache-Control: public, max-age=60`) pela mesma origem, através do `location /api/` que já existe: **o `nginx.conf` e o compose não mudam** (o `map` do Nginx deixa o `Cache-Control` do `/api/` com a API). Se a API estiver fora do ar, a seção fica escondida e o `/sign-up` bloqueia o cadastro com "Tentar de novo". Cache e rate limit ficam em memória: **uma só instância** da API.
+- **Antes de publicar o plano 26**: os 3 planos do seed (Gratuito, Fotógrafo pago e Organizador completo) nascem com **R$ 0,00**. Ajustar os valores dos planos pagos pela tela do Admin (Planos) **antes de publicar**: até lá eles aparecem como "Grátis" na vitrine e as contas novas nascem **sem teste grátis** (teste só em plano com valor maior que 0). **Se o seed do plano 24 já rodou nesse banco**, os planos antigos não são renomeados nem reordenados pelo seed: o Gratuito novo empata na ordem 1 com o "Coordenador completo" (sem destaque) e o "Fotógrafo" fica fora da vitrine. Pela mesma tela, conferir em cada plano o **nome** ("Gratuito", "Fotógrafo pago", "Organizador completo"), a **ordem** (1, 2, 3), o **destaque** (só no Organizador completo) e o **"Mostrar na landing"** ligado nos três; a vitrine reflete as mudanças em até cerca de 1 min.
 
 ### Conferir depois do deploy
 

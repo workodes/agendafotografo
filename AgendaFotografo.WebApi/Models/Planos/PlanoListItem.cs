@@ -15,4 +15,7 @@ public class PlanoListItem
     public int QtdModulos { get; set; }
     public int QtdAssinantes { get; set; }
     public bool PadraoAutocadastro { get; set; }
+
+    /// <summary>Verdadeiro no plano Gratuito (plano 26).</summary>
+    public bool PlanoGratuito { get; set; }
 }

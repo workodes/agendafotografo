@@ -25,12 +25,13 @@ export const assinanteDetailsResolver: ResolveFn<any> = (route: ActivatedRouteSn
     }).pipe(catchError(error => errorHandler.handle(error)));
 };
 
-// Novo assinante (plano 24): opções de plano (só os ativos) para o select; a primeira opção da tela é "Padrão do autocadastro".
+// Novo assinante (plano 24): opções de plano (só os ativos e sem o Gratuito, que só nasce pelo cadastro do site, plano 26)
+// para o select; a primeira opção da tela é "Padrão do autocadastro".
 export const assinanteNovoResolver: ResolveFn<any> = () => {
     const planoService = inject(PlanoService);
     const errorHandler = inject(AuthorizationErrorHandlerService);
 
     return forkJoin({
-        planos: planoService.Opcoes(true),
+        planos: planoService.Opcoes(true, null, false),
     }).pipe(catchError(error => errorHandler.handle(error)));
 };

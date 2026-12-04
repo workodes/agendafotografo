@@ -1,0 +1,68 @@
+<!-- O diálogo abre fora do qc-auth-shell (overlay do Material): o qc-shell aqui traz as fontes e as cores das telas públicas. -->
+<div class="qc-shell qc-shell-dialogo">
+    <h2 mat-dialog-title id="planos-dialog-titulo">Escolha o plano</h2>
+
+    <mat-dialog-content>
+        <p id="planos-dialog-dica" class="qc-suave mb-4 text-sm">Sem cobrança no cadastro. A conta nasce no plano que você escolher.</p>
+
+        <div role="radiogroup" aria-labelledby="planos-dialog-titulo" aria-describedby="planos-dialog-dica" class="flex flex-col gap-3 p-1.5">
+            @for (p of planos; track p.Id; let i = $index) {
+                <div #cartao role="radio" [attr.aria-checked]="selecionado === p.Id" [attr.tabindex]="indiceFocavel === i ? 0 : -1"
+                    [attr.aria-labelledby]="'plano-op-nome-' + i" [attr.aria-describedby]="'plano-op-det-' + i"
+                    class="relative cursor-pointer rounded-xl border-2 px-4 py-3 text-left transition-colors"
+                    [class]="selecionado === p.Id ? 'border-[#c2410c] bg-[#fff7ed]' : 'border-[#d6cfc9] bg-white hover:border-[#c2410c]'"
+                    (click)="marcar(p.Id)" (keydown)="aoTeclar($event, i)">
+                    <!-- Marca visível além da borda: círculo do rádio -->
+                    <span aria-hidden="true" class="absolute right-3 top-3 flex h-6 w-6 items-center justify-center rounded-full border-2"
+                        [class]="selecionado === p.Id ? 'border-[#c2410c] bg-[#c2410c] text-white' : 'border-[#a8a29e] bg-white'">
+                        @if (selecionado === p.Id) {
+                            <mat-icon class="icon-size-4 text-current" [svgIcon]="'heroicons_solid:check'"></mat-icon>
+                        }
+                    </span>
+
+                    <div class="flex flex-wrap items-center gap-2 pr-8">
+                        <span [id]="'plano-op-nome-' + i" class="text-lg font-bold leading-tight text-[#431407]">{{ p.PLA_NOME }}</span>
+                        @if (p.PLA_DESTAQUE) {
+                            <span class="inline-flex items-center gap-1 rounded-full bg-[#7c2d12] px-2 py-0.5 text-xs font-bold text-white">
+                                <mat-icon class="icon-size-3 text-current" [svgIcon]="'heroicons_solid:star'"></mat-icon>Recomendado
+                            </span>
+                        }
+                    </div>
+
+                    <div [id]="'plano-op-det-' + i">
+                        @if (p.PLA_DESTAQUE) {
+                            <span class="sr-only">Recomendado.</span>
+                        }
+                        <p class="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                            <span class="qc-preco text-2xl text-[#431407]">{{ valor(p) }}</span>
+                            @if (sufixo(p)) {
+                                <span class="text-sm text-[#57534e]">{{ sufixo(p) }}</span>
+                            }
+                            @if (dias(p)) {
+                                <span class="rounded-full bg-[#ffedd5] px-2 py-0.5 text-xs font-bold text-[#9a3412]">{{ dias(p) }}</span>
+                            }
+                        </p>
+                        @if (p.PLA_DESCRICAO) {
+                            <p class="mt-1 text-sm text-[#57534e]">{{ p.PLA_DESCRICAO }}</p>
+                        }
+                        @if (p.Itens?.length) {
+                            <ul class="mt-2 flex flex-col gap-1 text-sm text-[#44403c]">
+                                @for (item of p.Itens; track $index) {
+                                    <li class="flex items-start gap-2">
+                                        <mat-icon class="icon-size-4 mt-0.5 shrink-0 text-[#c2410c]" [svgIcon]="'heroicons_solid:check'" aria-hidden="true"></mat-icon>
+                                        <span>{{ item }}</span>
+                                    </li>
+                                }
+                            </ul>
+                        }
+                    </div>
+                </div>
+            }
+        </div>
+    </mat-dialog-content>
+
+    <mat-dialog-actions class="!flex-col-reverse gap-2 sm:!flex-row sm:!justify-end">
+        <button type="button" class="qc-btn qc-btn-fantasma w-full sm:w-auto" (click)="cancelar()">Cancelar</button>
+        <button type="button" class="qc-btn qc-btn-primario w-full sm:w-auto" [disabled]="!selecionado" (click)="escolher()">Escolher</button>
+    </mat-dialog-actions>
+</div>

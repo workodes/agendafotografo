@@ -1,6 +1,7 @@
 import { NgIf } from '@angular/common';
 import { ChangeDetectorRef, Component, ElementRef, OnDestroy, OnInit, ViewChild, ViewEncapsulation } from '@angular/core';
 import { AbstractControl, FormControl, FormsModule, ReactiveFormsModule, UntypedFormBuilder, UntypedFormGroup, ValidationErrors, Validators } from '@angular/forms';
+import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { Title } from '@angular/platform-browser';
@@ -12,10 +13,13 @@ import { Subject, takeUntil } from 'rxjs';
 import { AuthService, ResultadoAcesso } from 'app/core/auth/auth.service';
 import { GoogleIdentityService } from 'app/core/auth/google-identity.service';
 import { QcAuthShellComponent } from 'app/shared/auth-shell/qc-auth-shell.component';
-import { TipoAssinante } from 'app/models/enums/TipoAssinante';
+import { VitrinePlano } from 'app/models/DTOs/responses/VitrinePlano';
+import { PlanoService } from 'app/services/plano.service';
 import { GenericValidator } from 'app/utils/GenericValidator';
 import { emailTolerante, normalizarEmail } from 'app/utils/email-validator';
-import { EscolhaPerfilComponent } from './escolha-perfil/escolha-perfil.component';
+import { fraseGratisPlano } from 'app/utils/plano-vitrine';
+import { EstadoVitrine, PlanoEscolhidoComponent } from './plano-escolhido/plano-escolhido.component';
+import { PLANOS_DIALOG_CONFIG, PlanosDialogComponent, PlanosDialogData } from './planos-dialog/planos-dialog.component';
 import { ConfirmarEmailComponent } from './confirmar-email/confirmar-email.component';
 import { NovaSenhaComponent } from './nova-senha/nova-senha.component';
 
@@ -31,13 +35,16 @@ type Etapa = 'abas' | 'completar' | 'codigo' | 'esqueci' | 'nova-senha';
 // Texto exato da API para e-mail repetido no cadastro (mostra os atalhos Entrar / Esqueci minha senha).
 const MSG_EMAIL_JA_CADASTRADO = 'Este e-mail já tem cadastro.';
 
-const DIAS_GRATIS_PADRAO = 15;
+// Texto exato da API (plano 26) para plano inexistente, inativo ou fora da vitrine: recarrega a vitrine e abre o modal.
+const MSG_PLANO_INDISPONIVEL = 'Este plano não está disponível. Escolha outro plano.';
 
 /**
  * Tela pública de acesso: abas Entrar (/sign-in) e Cadastro (/sign-up), as duas neste componente
  * (`data.aba` da rota). O cadastro tem e-mail + senha ou Google; no Google a pessoa completa
  * telefone e CPF/CNPJ na etapa "Complete seu cadastro" (sem rota própria).
  * O ID token do Google fica só nesta propriedade (memória): nunca em storage, URL ou console.
+ * Plano 26: a conta nasce no plano escolhido na vitrine (`?plano=<Id>` na URL; sem ele, o plano do autocadastro),
+ * mostrado no topo do Cadastro e da etapa do Google; o tipo da conta (Gratuito ou com plano) vem do plano.
  */
 @Component({
     selector: 'auth-sign-in',
@@ -56,7 +63,7 @@ const DIAS_GRATIS_PADRAO = 15;
         MatProgressSpinnerModule,
         ConfirmarEmailComponent,
         NovaSenhaComponent,
-        EscolhaPerfilComponent,
+        PlanoEscolhidoComponent,
     ],
 })
 export class AuthSignInComponent implements OnInit, OnDestroy {
@@ -84,15 +91,16 @@ export class AuthSignInComponent implements OnInit, OnDestroy {
     mensagemNovaSenha = '';
     private _etapaInicial: Etapa | null = null;
 
-    // Perfil do cadastro (plano 20): obrigatório e sem padrão. Cadastro manual e etapa do Google têm escolhas separadas:
-    // a do Google vem marcada só quando a pessoa partiu da aba Cadastro com a escolha feita.
-    readonly tipos = TipoAssinante;
-    tipoCadastro: TipoAssinante | null = null;
-    tipoGoogle: TipoAssinante | null = null;
-    // Mostra a mensagem "Escolha como você vai usar o quemclica." (tentou seguir sem escolher).
-    escolhaPendente = { cadastro: false, completar: false };
+    // Plano do cadastro (plano 26): vale para o cadastro manual e para a etapa do Google (estado + ?plano= na URL).
+    // Sem vitrine carregada (carregando ou falha), "Criar conta" e o Google do Cadastro ficam bloqueados.
+    planos: VitrinePlano[] = [];
+    estadoVitrine: EstadoVitrine = 'carregando';
+    planoEscolhido: VitrinePlano | null = null;
+    notaPlano = '';
+    private _vitrinePedida = false;
+    // Plano que causou o 400 "plano indisponível": escolher de novo o mesmo plano mantém o alerta.
+    private _planoIndisponivelId: string | null = null;
 
-    diasGratis = DIAS_GRATIS_PADRAO;
     googleClientId: string | null = null;
     googleIndisponivel = false;
     // Envio em andamento (login/cadastro/Google): desabilita botões.
@@ -120,6 +128,8 @@ export class AuthSignInComponent implements OnInit, OnDestroy {
         private route: ActivatedRoute,
         private _title: Title,
         private _cdr: ChangeDetectorRef,
+        private _planoService: PlanoService,
+        private _dialog: MatDialog,
     ) { }
 
     get tituloCartao(): string {
@@ -146,21 +156,24 @@ export class AuthSignInComponent implements OnInit, OnDestroy {
             return `Código enviado para ${this.emailNovaSenha}.`;
         if (this.aba === 'entrar')
             return 'Acesse a agenda da sua equipe.';
-        // Plano 21: a conta de fotógrafo é grátis e não tem teste; sem escolha ou com Coordenador, como antes.
-        return this.tipoCadastro === TipoAssinante.Fotografo ? 'Grátis para ver as suas escalas.' : `${this.textoDias}, sem cartão.`;
+        // Plano 26: o texto vem do plano escolhido (o Gratuito é a conta de fotógrafo, grátis e sem teste).
+        if (!this.planoEscolhido)
+            return 'Crie a sua conta no quemclica.';
+        return this.planoEscolhido.Gratuito ? 'Grátis para ver as suas escalas.' : this.fraseGratis;
     }
 
-    /** Frase abaixo de "Criar conta" (plano 21): por perfil; na etapa do Google vale o perfil escolhido lá. */
-    fraseGratis(tipo: TipoAssinante | null): string {
-        return tipo === TipoAssinante.Fotografo ? 'Conta de fotógrafo grátis, sem cartão.' : `${this.textoDias}, sem cartão.`;
+    /** Frase abaixo de "Criar conta" (plano 26): vem do plano escolhido; vazia sem plano. */
+    get fraseGratis(): string {
+        return this.planoEscolhido ? fraseGratisPlano(this.planoEscolhido) : '';
+    }
+
+    /** A dica do documento aparece só no Gratuito (o vínculo com a escala é pelo documento gravado pelo coordenador). */
+    get planoGratuito(): boolean {
+        return this.planoEscolhido?.Gratuito === true;
     }
 
     /** Dica do documento do fotógrafo (planos 21 e 23): o vínculo com a escala é pelo documento gravado pelo coordenador. */
     readonly dicaCpfFotografo = 'Use o mesmo CPF ou CNPJ que o coordenador grava na Equipe (CPF com CPF, CNPJ com CNPJ).';
-
-    get textoDias(): string {
-        return this.diasGratis === 1 ? '1 dia grátis' : `${this.diasGratis} dias grátis`;
-    }
 
     ngOnInit(): void {
         // Título da aba do login no padrão "Página | Marca" (o mesmo do index.html); as demais telas definem o próprio título
@@ -198,10 +211,13 @@ export class AuthSignInComponent implements OnInit, OnDestroy {
             cpfCnpj: ['', [Validators.required, GenericValidator.isValidCpfOrCnpj()]],
         });
 
-        // Client ID e dias grátis vêm da API; se falhar, o Google some e o resto funciona.
+        // Plano 26: a vitrine só é buscada no Cadastro (ou quando o Google pede para completar o cadastro).
+        if (this.aba === 'cadastro')
+            this.carregarVitrine();
+
+        // Client ID e EmailLigado vêm da API; se falhar, o Google some e o resto funciona (os dias grátis vêm do plano, plano 26).
         this.authService.ConfiguracaoLogin().pipe(takeUntil(this._destroy$)).subscribe({
             next: config => {
-                this.diasGratis = config.DiasGratis > 0 ? config.DiasGratis : DIAS_GRATIS_PADRAO;
                 this.googleClientId = config.GoogleClientId || null;
                 this.emailLigado = config.EmailLigado === true;
                 if (this._etapaInicial === 'esqueci' && this.emailLigado && this.etapa === 'abas')
@@ -209,26 +225,88 @@ export class AuthSignInComponent implements OnInit, OnDestroy {
                 this._etapaInicial = null;
                 this._cdr.markForCheck();
             },
-            error: () => { /* mantém o padrão: sem Google, 15 dias */ },
+            error: () => { /* mantém o padrão: sem Google */ },
         });
 
         this.google.credencial$.pipe(takeUntil(this._destroy$)).subscribe(token => this.aoReceberCredencial(token));
     }
 
-    escolherTipoCadastro(tipo: TipoAssinante): void {
-        this.tipoCadastro = tipo;
-        this.escolhaPendente.cadastro = false;
-    }
-
-    escolherTipoGoogle(tipo: TipoAssinante): void {
-        this.tipoGoogle = tipo;
-        this.escolhaPendente.completar = false;
-    }
-
-    /** O botão do Google fica coberto até a escolha; o clique no aviso só mostra a mensagem. */
-    exigirEscolhaCadastro(): void {
-        this.escolhaPendente.cadastro = true;
+    // ----- Plano (plano 26) -----
+    /**
+     * Busca a vitrine (uma carga por página, compartilhada pelo PlanoService) e aplica a escolha da URL.
+     * `recarregar` força uma nova busca ("Tentar de novo" e o 400 de plano indisponível); `depois` roda só se deu certo.
+     */
+    carregarVitrine(recarregar = false, depois?: () => void): void {
+        this._vitrinePedida = true;
+        this.estadoVitrine = 'carregando';
         this._cdr.markForCheck();
+        this._planoService.Vitrine(recarregar).pipe(takeUntil(this._destroy$)).subscribe({
+            next: lista => {
+                this.planos = lista ?? [];
+                this.aplicarPlanoDaUrl();
+                this._cdr.markForCheck();
+                if (this.estadoVitrine === 'ok')
+                    depois?.();
+            },
+            error: () => {
+                this.planos = [];
+                this.planoEscolhido = null;
+                this.notaPlano = '';
+                this.estadoVitrine = 'erro';
+                this._cdr.markForCheck();
+            },
+        });
+    }
+
+    /**
+     * `?plano=` da vitrine vale; sem ele, o plano do autocadastro (`Padrao`); com um Id fora da vitrine, o `Padrao` com a nota.
+     * Vitrine vazia (ou sem nenhum plano para mostrar) conta como falha: o cadastro fica bloqueado com "Tentar de novo".
+     */
+    private aplicarPlanoDaUrl(): void {
+        const pedido = (this.route.snapshot.queryParamMap.get('plano') ?? '').trim().toLowerCase();
+        const daUrl = pedido ? this.planos.find(p => (p.Id ?? '').toLowerCase() === pedido) : undefined;
+        const padrao = this.planos.find(p => p.Padrao) ?? this.planos[0] ?? null;
+        this.planoEscolhido = daUrl ?? padrao;
+        this.notaPlano = pedido && !daUrl && padrao ? `Esse plano não está disponível; mostramos o ${padrao.PLA_NOME}.` : '';
+        this.estadoVitrine = this.planoEscolhido ? 'ok' : 'erro';
+    }
+
+    /** Lápis "Trocar plano": abre o modal com os planos da vitrine. */
+    trocarPlano(): void {
+        if (this.estadoVitrine !== 'ok' || !this.planos.length || this.ocupado)
+            return;
+        const data: PlanosDialogData = { planos: this.planos, selecionadoId: this.planoEscolhido?.Id ?? null };
+        this._dialog.open<PlanosDialogComponent, PlanosDialogData, string>(PlanosDialogComponent, { ...PLANOS_DIALOG_CONFIG, data })
+            .afterClosed().pipe(takeUntil(this._destroy$)).subscribe(id => {
+                if (id)
+                    this.escolherPlano(id);
+            });
+    }
+
+    /** Escolha do modal: atualiza o estado e a URL (`?plano=<Id>`, sem entrar no histórico e mantendo os outros parâmetros). */
+    private escolherPlano(id: string): void {
+        const plano = this.planos.find(p => p.Id === id);
+        if (!plano)
+            return;
+        this.planoEscolhido = plano;
+        this.notaPlano = '';
+        // Só apaga o alerta de plano indisponível quando a escolha é outro plano (o mesmo plano continuaria recusado).
+        if (this.showAlert && this.alert.message === MSG_PLANO_INDISPONIVEL && id !== this._planoIndisponivelId) {
+            this.showAlert = false;
+            this._planoIndisponivelId = null;
+        }
+        this._cdr.markForCheck();
+        this.router.navigate([], { relativeTo: this.route, queryParams: { plano: id }, queryParamsHandling: 'merge', replaceUrl: true });
+    }
+
+    /** 400 de plano indisponível: o alerta mostra o texto da API, a vitrine é recarregada e o modal abre para a nova escolha. */
+    private tratarPlanoIndisponivel(error: any): boolean {
+        if (error?.error !== MSG_PLANO_INDISPONIVEL)
+            return false;
+        this._planoIndisponivelId = this.planoEscolhido?.Id ?? null;
+        this.falhar(error, MSG_PLANO_INDISPONIVEL);
+        this.carregarVitrine(true, () => this.trocarPlano());
+        return true;
     }
 
     /** Plano 23: coordenador e fotógrafo usam o mesmo documento (CPF ou CNPJ), com o mesmo rótulo e a mesma máscara. */
@@ -266,11 +344,8 @@ export class AuthSignInComponent implements OnInit, OnDestroy {
     // ----- Cadastro manual -----
     cadastrar(): void {
         this.enviado.cadastro = true;
-        if (this.tipoCadastro === null) {
-            this.escolhaPendente.cadastro = true;
-            return;
-        }
-        if (this.cadastroForm.invalid || this.ocupado)
+        // Sem plano (vitrine carregando ou com falha), o cadastro não segue.
+        if (this.cadastroForm.invalid || this.ocupado || !this.planoEscolhido)
             return;
 
         const v = this.cadastroForm.getRawValue();
@@ -282,10 +357,12 @@ export class AuthSignInComponent implements OnInit, OnDestroy {
             ASS_TELEFONE: this.digitos(v.telefone),
             ASS_CPF_CNPJ: this.digitos(v.cpfCnpj),
             Senha: v.senha,
-            ASS_TIPO: this.tipoCadastro,
+            PlanoId: this.planoEscolhido.Id,
         }).subscribe({
             next: r => this.aposAcesso(r, normalizarEmail(v.email), senha),
             error: error => {
+                if (this.tratarPlanoIndisponivel(error))
+                    return;
                 // E-mail repetido: aviso com atalhos no lugar do alerta comum (CPF/CNPJ repetido segue com o alerta).
                 if (error?.error === MSG_EMAIL_JA_CADASTRADO) {
                     this.ocupado = false;
@@ -395,11 +472,9 @@ export class AuthSignInComponent implements OnInit, OnDestroy {
     private aoReceberCredencial(token: string): void {
         if (this.ocupado || this.etapa !== 'abas')
             return;
-        // No Cadastro, a escolha do perfil vem antes do Google (a API só é chamada depois dela).
-        if (this.aba === 'cadastro' && this.tipoCadastro === null) {
-            this.exigirEscolhaCadastro();
+        // No Cadastro, o Google só segue com um plano (vitrine carregada); o botão já fica bloqueado sem ele.
+        if (this.aba === 'cadastro' && !this.planoEscolhido)
             return;
-        }
 
         this.iniciar();
         this.authService.LoginGoogle(token).subscribe({
@@ -413,9 +488,9 @@ export class AuthSignInComponent implements OnInit, OnDestroy {
                 this.emailGoogle = resp.Email ?? '';
                 this.completarForm.reset({ nome: resp.Nome ?? '', telefone: this._dadosGoogle?.telefone ?? '', cpfCnpj: this._dadosGoogle?.cpfCnpj ?? '' });
                 this._dadosGoogle = null;
-                // Vem marcada só se a pessoa partiu da aba Cadastro com a escolha feita; da aba Entrar, sem marca.
-                this.tipoGoogle = this.aba === 'cadastro' ? this.tipoCadastro : null;
-                this.escolhaPendente.completar = false;
+                // O plano continua o do Cadastro; vindo do Entrar, a vitrine é buscada agora (sem ?plano=, o Padrao, com o lápis).
+                if (!this._vitrinePedida || this.estadoVitrine === 'erro')
+                    this.carregarVitrine();
                 this.enviado.completar = false;
                 this.etapa = 'completar';
                 this.ocupado = false;
@@ -427,11 +502,7 @@ export class AuthSignInComponent implements OnInit, OnDestroy {
 
     concluirGoogle(): void {
         this.enviado.completar = true;
-        if (this.tipoGoogle === null) {
-            this.escolhaPendente.completar = true;
-            return;
-        }
-        if (this.completarForm.invalid || this.ocupado || !this._idToken)
+        if (this.completarForm.invalid || this.ocupado || !this._idToken || !this.planoEscolhido)
             return;
 
         const v = this.completarForm.getRawValue();
@@ -441,13 +512,16 @@ export class AuthSignInComponent implements OnInit, OnDestroy {
             ASS_NOME: (v.nome ?? '').trim(),
             ASS_TELEFONE: this.digitos(v.telefone),
             ASS_CPF_CNPJ: this.digitos(v.cpfCnpj),
-            ASS_TIPO: this.tipoGoogle,
+            PlanoId: this.planoEscolhido.Id,
         }).subscribe({
             next: () => {
                 this._idToken = null;
                 this.entrar();
             },
             error: error => {
+                // Plano fora da vitrine: o ID token continua em memória e a pessoa troca o plano na própria etapa.
+                if (this.tratarPlanoIndisponivel(error))
+                    return;
                 // Token inválido/vencido: descarta o ID token e volta às abas (na aba em que a pessoa estava; as duas têm o
                 // botão do Google), guardando telefone e CPF/CNPJ para reaproveitar quando o Google pedir para completar de novo.
                 const msg = typeof error?.error === 'string' ? error.error : '';
@@ -468,7 +542,6 @@ export class AuthSignInComponent implements OnInit, OnDestroy {
         this._idToken = null;
         this.emailGoogle = '';
         this.showAlert = false;
-        this.tipoGoogle = null;
         this.etapa = 'abas';
     }
 

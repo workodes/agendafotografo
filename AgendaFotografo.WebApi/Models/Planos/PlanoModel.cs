@@ -4,7 +4,7 @@ namespace AgendaFotografo.WebApi.Models.Planos;
 
 /// <summary>
 /// Ficha do plano (entrada e saída; plano 24). Nomes C# exatos no JSON. Na entrada são lidos Id, PLA_NOME, PLA_VALOR, PLA_RECORRENCIA,
-/// PLA_MOSTRAR_LANDING, PLA_DESCRICAO, PLA_ORDEM, PLA_DESTAQUE e Modulos; PLA_ATIVO, QtdAssinantes e PadraoAutocadastro são só de saída.
+/// PLA_MOSTRAR_LANDING, PLA_DESCRICAO, PLA_ORDEM, PLA_DESTAQUE e Modulos; PLA_ATIVO, QtdAssinantes, PadraoAutocadastro e PlanoGratuito são só de saída.
 /// CreatedAt/UpdatedAt nunca saem.
 /// </summary>
 public class PlanoModel
@@ -29,8 +29,15 @@ public class PlanoModel
     public bool PLA_ATIVO { get; set; }
     public int QtdAssinantes { get; set; }
 
-    /// <summary>Verdadeiro no plano do autocadastro ("Coordenador completo"): não pode ser excluído nem inativado.</summary>
+    /// <summary>
+    /// Verdadeiro no plano do autocadastro ("Organizador completo"): não pode ser excluído nem inativado e sempre aparece na vitrine.
+    /// </summary>
     public bool PadraoAutocadastro { get; set; }
+
+    /// <summary>
+    /// Verdadeiro no plano Gratuito (plano 26): não pode ser excluído nem inativado, o valor é sempre 0 e os módulos são ignorados.
+    /// </summary>
+    public bool PlanoGratuito { get; set; }
 }
 
 /// <summary>Módulo liberado no plano.</summary>

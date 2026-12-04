@@ -56,6 +56,7 @@ public class AssinanteController(
     private const string MsgPlanoInativo = "Plano inativo.";
     private const string MsgEscolhaPlano = "Escolha o plano.";
     private const string MsgGratuitoSemDocumento = "Para deixar a conta como Gratuito, preencha antes o CPF/CNPJ na ficha.";
+    private const string MsgGratuitoSoPeloSite = "A conta Gratuito é criada só pelo cadastro do site.";
 
     // =====================================================================================================
     // Consultas
@@ -188,6 +189,10 @@ public class AssinanteController(
             Normalizar(model);
             var error = ValidationHelper.ValidateModel(model, new AssinanteValidator());
             if (error is not null) { await _unitOfWork.RollbackAsync(cancellationToken); return BadRequest(error); }
+
+            // Plano 26: o Admin não cria conta Gratuito (é só pelo cadastro do site)
+            if (model.ASS_PLANO_ID == PlanosPadrao.GratuitoId)
+                throw new Exception(MsgGratuitoSoPeloSite);
 
             // Plano 24: vazio = plano do autocadastro; informado tem de existir e estar ativo
             var plano = await ObterPlanoParaAtribuirAsync(model.ASS_PLANO_ID, null, cancellationToken);
@@ -406,10 +411,11 @@ public class AssinanteController(
     // =====================================================================================================
 
     /// <summary>
-    /// Troca o plano da conta ou a liga/desliga como Gratuito, numa transação só (ASS_TIPO, ASS_PLANO_ID e role). Gratuito = ASS_TIPO 2,
-    /// role Fotografo, sem plano e sem teste (exige CPF/CNPJ válido já gravado). Com plano = ASS_TIPO 1, role Assinante e o plano (existente e
-    /// ativo, a não ser o atual); ao sair do Gratuito, cria os tipos de evento padrão se a conta não tiver nenhum. Depois do commit, invalida a
-    /// sessão de cada usuário da conta (com troca de role a sessão cai por 401; só troca de plano vale na requisição seguinte).
+    /// Troca o plano da conta, numa transação só (ASS_TIPO, ASS_PLANO_ID e role). O plano é obrigatório, tem de existir e estar ativo (a não
+    /// ser o atual). Plano Gratuito (<c>PlanosPadrao.GratuitoId</c>, plano 26) = ASS_TIPO 2, role Fotografo e sem teste (exige CPF/CNPJ válido
+    /// já gravado). Outro plano = ASS_TIPO 1 e role Assinante; ao sair do Gratuito, cria os tipos de evento padrão se a conta não tiver nenhum.
+    /// Depois do commit, invalida a sessão de cada usuário da conta (com troca de role a sessão cai por 401; só troca de plano vale na
+    /// requisição seguinte).
     /// </summary>
     [HttpPut]
     public async Task<IActionResult> AlterarPlano([FromBody] AssinantePlanoModel model, CancellationToken cancellationToken)
@@ -440,8 +446,13 @@ public class AssinanteController(
                     throw new Exception(MsgSemUsuario);
             }
 
-            string? planoNome = null;
-            if (model.Gratuito)
+            if (model.ASS_PLANO_ID is null || model.ASS_PLANO_ID == Guid.Empty)
+                throw new Exception(MsgEscolhaPlano);
+
+            var plano = await ObterPlanoParaAtribuirAsync(model.ASS_PLANO_ID, assinante.ASS_PLANO_ID, cancellationToken);
+            var gratuito = plano.Id == PlanosPadrao.GratuitoId;
+
+            if (gratuito)
             {
                 // O documento é o vínculo do Gratuito com as equipes (planos 20 e 23): tem de estar gravado e válido
                 var erroDocumento = ValidationHelper.ValidateModel(
@@ -449,7 +460,7 @@ public class AssinanteController(
                 if (erroDocumento is not null) throw new Exception(MsgGratuitoSemDocumento);
 
                 assinante.ASS_TIPO = TipoAssinante.Fotografo;
-                assinante.ASS_PLANO_ID = null;
+                assinante.ASS_PLANO_ID = plano.Id; // invariante do plano 26: ASS_TIPO = 2 se e somente se ASS_PLANO_ID = GratuitoId
                 assinante.ASS_TESTE_ATE = null; // Gratuito não tem teste (plano 21)
 
                 foreach (var usuario in usuarios)
@@ -457,12 +468,6 @@ public class AssinanteController(
             }
             else
             {
-                if (model.ASS_PLANO_ID is null || model.ASS_PLANO_ID == Guid.Empty)
-                    throw new Exception(MsgEscolhaPlano);
-
-                var plano = await ObterPlanoParaAtribuirAsync(model.ASS_PLANO_ID, assinante.ASS_PLANO_ID, cancellationToken);
-                planoNome = plano.PLA_NOME;
-
                 assinante.ASS_TIPO = TipoAssinante.Coordenador;
                 assinante.ASS_PLANO_ID = plano.Id;
                 // ASS_TESTE_ATE não muda: o Admin dá teste pela ficha
@@ -482,10 +487,10 @@ public class AssinanteController(
             foreach (var usuario in usuarios)
                 _sessaoCache.Invalidar(usuario.Id);
 
-            _logger.LogInformation("Plano do assinante alterado. AtorId={AtorId} AssinanteId={AssinanteId} Gratuito={Gratuito} PlanoId={PlanoId}",
-                _currentUser.UserIdentity.Id, assinante.Id, model.Gratuito, assinante.ASS_PLANO_ID);
+            _logger.LogInformation("Plano do assinante alterado. AtorId={AtorId} AssinanteId={AssinanteId} PlanoId={PlanoId}",
+                _currentUser.UserIdentity.Id, assinante.Id, assinante.ASS_PLANO_ID);
 
-            return Ok(ParaModel(assinante, usuarios[0], planoNome));
+            return Ok(ParaModel(assinante, usuarios[0], plano.PLA_NOME));
         }
         catch (Exception ex)
         {

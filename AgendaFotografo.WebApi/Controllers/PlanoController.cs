@@ -4,22 +4,25 @@ using AgendaFotografo.Domain.Interfaces;
 using AgendaFotografo.Infra.Data.Context;
 using AgendaFotografo.WebApi.Helpers;
 using AgendaFotografo.WebApi.Models;
-using AgendaFotografo.WebApi.Models.Cadastros;
 using AgendaFotografo.WebApi.Models.Planos;
 using AgendaFotografo.WebApi.Services.CurrentUser;
 using AgendaFotografo.WebApi.Services.Planos;
 using AgendaFotografo.WebApi.Validators.Plano;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 
 namespace AgendaFotografo.WebApi.Controllers;
 
 /// <summary>
 /// Planos (plano 24; back-office, só Admin). Cada plano libera módulos inteiros (<c>PLANOMODULOS</c>, linha presente = liberado), sem limite de
-/// quantidade e sem cobrança. Plano com assinantes não é excluído, só inativado; o plano do autocadastro ("Coordenador completo") não pode
-/// ser excluído nem inativado. Mudança de módulos ou de nome invalida o <see cref="PlanoModulosCache"/> depois do commit. Logs só com
+/// quantidade e sem cobrança. Plano com assinantes não é excluído, só inativado; o plano do autocadastro ("Organizador completo") não pode
+/// ser excluído nem inativado e sempre aparece na vitrine (plano 26). O plano Gratuito (plano 26) também não pode ser excluído nem inativado,
+/// tem sempre valor 0 e não tem módulos (os do body são ignorados). Mudança de módulos ou de nome invalida o <see cref="PlanoModulosCache"/> depois do commit. Logs só com
 /// <c>AtorId</c> e <c>PlanoId</c> (nunca nome nem valor).
+/// Exceção anônima: <c>GET Vitrine</c> (plano 26, landing e <c>/sign-up</c>), com <c>[AllowAnonymous]</c> na action e o rate limit "Vitrine";
+/// toda escrita (Criar, Atualizar, Inativar, Ativar, Excluir) invalida o <see cref="VitrineCache"/> depois do commit.
 /// </summary>
 [Authorize(Roles = RoleNames.Admin)]
 public class PlanoController(
@@ -27,6 +30,8 @@ public class PlanoController(
     IUnitOfWork unitOfWork,
     EfDbContext db,
     PlanoModulosCache planoModulosCache,
+    VitrineCache vitrineCache,
+    VitrineConsulta vitrineConsulta,
     ICurrentUser currentUser,
     ILogger<PlanoController> logger) : AgendaFotografoController
 {
@@ -34,6 +39,8 @@ public class PlanoController(
     private readonly IUnitOfWork _unitOfWork = unitOfWork;
     private readonly EfDbContext _db = db;
     private readonly PlanoModulosCache _planoModulosCache = planoModulosCache;
+    private readonly VitrineCache _vitrineCache = vitrineCache;
+    private readonly VitrineConsulta _vitrineConsulta = vitrineConsulta;
     private readonly ICurrentUser _currentUser = currentUser;
     private readonly ILogger<PlanoController> _logger = logger;
 
@@ -46,6 +53,10 @@ public class PlanoController(
     private const string MsgComAssinantes = "Este plano tem assinantes. Inative-o em vez de excluir.";
     private const string MsgAutocadastroExcluir = "Este é o plano do autocadastro e não pode ser excluído.";
     private const string MsgAutocadastroInativar = "Este é o plano do autocadastro e não pode ser inativado.";
+    private const string MsgAutocadastroVitrine = "O plano do autocadastro sempre aparece na vitrine.";
+    private const string MsgGratuitoExcluir = "Este é o plano Gratuito e não pode ser excluído.";
+    private const string MsgGratuitoInativar = "Este é o plano Gratuito e não pode ser inativado.";
+    private const string MsgGratuitoValor = "O plano Gratuito não tem valor.";
 
     // =====================================================================================================
     // Consultas
@@ -78,6 +89,7 @@ public class PlanoController(
             }
 
             var padraoId = PlanosPadrao.CoordenadorCompletoId;
+            var gratuitoId = PlanosPadrao.GratuitoId;
             var total = await query.CountAsync(cancellationToken);
             var dados = await query
                 .OrderBy(x => x.PLA_ORDEM).ThenBy(x => x.PLA_NOME).ThenBy(x => x.Id)
@@ -94,7 +106,8 @@ public class PlanoController(
                     PLA_ORDEM = x.PLA_ORDEM,
                     QtdModulos = _db.PlanoModulos.Count(m => m.PLM_PLANO_ID == x.Id),
                     QtdAssinantes = _db.Assinantes.Count(a => a.ASS_PLANO_ID == x.Id),
-                    PadraoAutocadastro = x.Id == padraoId
+                    PadraoAutocadastro = x.Id == padraoId,
+                    PlanoGratuito = x.Id == gratuitoId
                 })
                 .ToListAsync(cancellationToken);
 
@@ -128,26 +141,56 @@ public class PlanoController(
         }
     }
 
-    /// <summary>Combo ordenado por PLA_ORDEM e nome. Inativos só com SomenteAtivos=false; IncluirId traz o plano informado mesmo inativo.</summary>
+    /// <summary>
+    /// Combo ordenado por PLA_ORDEM e nome. Inativos só com SomenteAtivos=false; IncluirId traz o plano informado mesmo inativo;
+    /// IncluirGratuito=false tira o plano Gratuito (ex.: Novo assinante, plano 26). Cada item diz se é o Gratuito.
+    /// </summary>
     [HttpGet]
-    public async Task<IActionResult> Opcoes(CancellationToken cancellationToken, bool somenteAtivos = true, Guid? incluirId = null)
+    public async Task<IActionResult> Opcoes(CancellationToken cancellationToken, bool somenteAtivos = true, Guid? incluirId = null,
+        bool incluirGratuito = true)
     {
         try
         {
+            var gratuitoId = PlanosPadrao.GratuitoId;
             var query = _repPlano.SelectContext().AsNoTracking();
             if (somenteAtivos)
                 query = incluirId is not null && incluirId != Guid.Empty
                     ? query.Where(x => x.PLA_ATIVO || x.Id == incluirId)
                     : query.Where(x => x.PLA_ATIVO);
+            if (!incluirGratuito)
+                query = query.Where(x => x.Id != gratuitoId);
 
             var opcoes = await query.OrderBy(x => x.PLA_ORDEM).ThenBy(x => x.PLA_NOME).ThenBy(x => x.Id)
-                .Select(x => new OpcaoModel { Id = x.Id, Nome = x.PLA_NOME })
+                .Select(x => new PlanoOpcaoModel { Id = x.Id, Nome = x.PLA_NOME, Gratuito = x.Id == gratuitoId })
                 .ToListAsync(cancellationToken);
 
             return Ok(opcoes);
         }
         catch (Exception ex)
         {
+            return BadRequest(ErrorHelper.Seguro(ex, _logger));
+        }
+    }
+
+    /// <summary>
+    /// Vitrine pública de planos (plano 26; landing e <c>/sign-up</c>). Anônima (a classe continua só Admin), rate limit "Vitrine" (60/min por
+    /// IP). Só planos ativos e com "Mostrar na landing", na ordem PLA_ORDEM, PLA_NOME, Id, com a lista branca de <see cref="PlanoVitrineItem"/>.
+    /// Lida do <see cref="VitrineCache"/> (60 s) e devolvida com <c>Cache-Control: public, max-age=60</c>. Sem log por chamada.
+    /// </summary>
+    [AllowAnonymous]
+    [EnableRateLimiting("Vitrine")]
+    [HttpGet]
+    public async Task<IActionResult> Vitrine(CancellationToken cancellationToken)
+    {
+        try
+        {
+            var planos = await _vitrineConsulta.ListarAsync(cancellationToken);
+            Response.Headers.CacheControl = "public, max-age=60";
+            return Ok(planos);
+        }
+        catch (Exception ex)
+        {
+            Response.Headers.CacheControl = "no-store";
             return BadRequest(ErrorHelper.Seguro(ex, _logger));
         }
     }
@@ -200,6 +243,8 @@ public class PlanoController(
             await _unitOfWork.SaveChangesAsync(cancellationToken);
             await _unitOfWork.CommitAsync(cancellationToken);
 
+            _vitrineCache.Invalidar();
+
             _logger.LogInformation("Plano criado. AtorId={AtorId} PlanoId={PlanoId}", _currentUser.UserIdentity.Id, plano.Id);
 
             return Ok(await MontarModelAsync(plano, cancellationToken));
@@ -214,6 +259,7 @@ public class PlanoController(
     /// <summary>
     /// Altera os dados e sincroniza os módulos (remove os que saíram, insere os novos e atualiza o texto da landing), com entidades
     /// rastreadas e um SaveChanges. Nunca altera PLA_ATIVO. Depois do commit, invalida o cache do plano (vale na requisição seguinte).
+    /// Plano 26: no Gratuito, os módulos do body são ignorados (grava vazio) e o valor tem de ser 0; o plano do autocadastro não sai da vitrine.
     /// </summary>
     [HttpPut]
     public async Task<IActionResult> Atualizar([FromBody] PlanoModel model, CancellationToken cancellationToken)
@@ -224,6 +270,11 @@ public class PlanoController(
         try
         {
             Normalizar(model);
+
+            // Plano 26: o Gratuito não tem módulos (não passa pelo filtro); os do body são ignorados
+            if (model.Id == PlanosPadrao.GratuitoId)
+                model.Modulos.Clear();
+
             var error = ValidationHelper.ValidateModel(model, new PlanoValidator());
             if (error is not null) { await _unitOfWork.RollbackAsync(cancellationToken); return BadRequest(error); }
 
@@ -236,6 +287,11 @@ public class PlanoController(
                 await _unitOfWork.RollbackAsync(cancellationToken);
                 return NotFound(MsgNaoEncontrado);
             }
+
+            if (plano.Id == PlanosPadrao.GratuitoId && model.PLA_VALOR > 0)
+                throw new Exception(MsgGratuitoValor);
+            if (plano.Id == PlanosPadrao.CoordenadorCompletoId && !model.PLA_MOSTRAR_LANDING)
+                throw new Exception(MsgAutocadastroVitrine);
 
             await GarantirNomeUnicoAsync(model.PLA_NOME, plano.Id, cancellationToken);
 
@@ -267,6 +323,7 @@ public class PlanoController(
 
             // Só depois do commit: a próxima requisição de quem está neste plano já enxerga os módulos novos
             _planoModulosCache.Invalidar(plano.Id);
+            _vitrineCache.Invalidar();
 
             _logger.LogInformation("Plano atualizado. AtorId={AtorId} PlanoId={PlanoId}", _currentUser.UserIdentity.Id, plano.Id);
 
@@ -296,7 +353,7 @@ public class PlanoController(
     public Task<IActionResult> Ativar(Guid id, CancellationToken cancellationToken)
         => AlterarSituacaoAsync(id, true, cancellationToken);
 
-    /// <summary>Exclui o plano e os módulos dele numa transação. Plano com assinantes ou do autocadastro = 400.</summary>
+    /// <summary>Exclui o plano e os módulos dele numa transação. Plano com assinantes, do autocadastro ou Gratuito = 400.</summary>
     [HttpDelete]
     public async Task<IActionResult> Excluir(Guid id, CancellationToken cancellationToken)
     {
@@ -312,6 +369,8 @@ public class PlanoController(
 
             if (plano.Id == PlanosPadrao.CoordenadorCompletoId)
                 throw new Exception(MsgAutocadastroExcluir);
+            if (plano.Id == PlanosPadrao.GratuitoId)
+                throw new Exception(MsgGratuitoExcluir);
 
             if (await _db.Assinantes.AnyAsync(a => a.ASS_PLANO_ID == plano.Id, cancellationToken))
                 throw new Exception(MsgComAssinantes);
@@ -323,6 +382,7 @@ public class PlanoController(
             await _unitOfWork.CommitAsync(cancellationToken);
 
             _planoModulosCache.Invalidar(plano.Id);
+            _vitrineCache.Invalidar();
 
             _logger.LogInformation("Plano excluído. AtorId={AtorId} PlanoId={PlanoId}", _currentUser.UserIdentity.Id, id);
 
@@ -360,6 +420,8 @@ public class PlanoController(
 
             if (!ativo && plano.Id == PlanosPadrao.CoordenadorCompletoId)
                 throw new Exception(MsgAutocadastroInativar);
+            if (!ativo && plano.Id == PlanosPadrao.GratuitoId)
+                throw new Exception(MsgGratuitoInativar);
 
             if (plano.PLA_ATIVO != ativo) // idempotente
             {
@@ -367,6 +429,9 @@ public class PlanoController(
                 await _unitOfWork.SaveChangesAsync(cancellationToken);
             }
             await _unitOfWork.CommitAsync(cancellationToken);
+
+            // Plano 26: ativo/inativo muda quem aparece na vitrine
+            _vitrineCache.Invalidar();
 
             _logger.LogInformation("{Mensagem}. AtorId={AtorId} PlanoId={PlanoId}",
                 ativo ? "Plano reativado" : "Plano inativado", _currentUser.UserIdentity.Id, id);
@@ -435,7 +500,8 @@ public class PlanoController(
             PLA_DESTAQUE = p.PLA_DESTAQUE,
             Modulos = modulos,
             QtdAssinantes = qtdAssinantes,
-            PadraoAutocadastro = p.Id == PlanosPadrao.CoordenadorCompletoId
+            PadraoAutocadastro = p.Id == PlanosPadrao.CoordenadorCompletoId,
+            PlanoGratuito = p.Id == PlanosPadrao.GratuitoId
         };
     }
 }

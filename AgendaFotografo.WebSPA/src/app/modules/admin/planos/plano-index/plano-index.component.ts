@@ -156,9 +156,9 @@ export class PlanoIndexComponent implements OnInit, AfterViewInit, OnDestroy {
         return `${formatarMoeda(p.PLA_VALOR)}${this.recorrenciaSufixo[p.PLA_RECORRENCIA] ?? ''}`;
     }
 
-    /** Só plano sem assinantes e fora do autocadastro pode ser excluído (a API confere de novo). */
+    /** Só plano sem assinantes, fora do autocadastro e que não é o Gratuito pode ser excluído (a API confere de novo). */
     podeExcluir(p: PlanoListItem): boolean {
-        return !p.PadraoAutocadastro && p.QtdAssinantes === 0;
+        return !p.PadraoAutocadastro && !p.PlanoGratuito && p.QtdAssinantes === 0;
     }
 
     // ESC (diretiva): fecha o painel de filtros se aberto; senão a ficha, pelo fluxo normal.

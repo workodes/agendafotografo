@@ -12,9 +12,9 @@ export class AssinanteListItem {
     ASS_ORIGEM: number;
     /** TipoAssinante (plano 24): 1 = com plano, 2 = Gratuito. */
     ASS_TIPO: number;
-    /** Plano 24: null no Gratuito. */
+    /** Plano 24; no Gratuito, o Id do plano Gratuito (plano 26). Gratuito = ASS_TIPO 2. */
     ASS_PLANO_ID?: string | null;
-    /** Plano 24: nome do plano (null = Gratuito). */
+    /** Plano 24: nome do plano (também no Gratuito, plano 26). */
     PlanoNome?: string | null;
     TesteDiasRestantes?: number | null;
 }

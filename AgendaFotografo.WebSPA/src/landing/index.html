@@ -85,7 +85,7 @@
           "name": "Como funciona o teste grátis?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Quem coordena cria a conta e usa tudo por 15 dias com a equipe."
+            "text": "Os planos pagos começam com 15 dias grátis, sem cartão. A conta Gratuito não tem teste porque é grátis sempre."
           }
         },
         {
@@ -362,6 +362,55 @@
     .telas h2{font-size:34px}
     .telas-grade{grid-template-columns:1fr}
   }
+
+  /* Planos (plano 26): seção escura; os cartões vêm do script da vitrine (GET /api/Plano/Vitrine) */
+  .planos[hidden],#menu-planos[hidden]{display:none}
+  .planos{position:relative;overflow:hidden;isolation:isolate;background:var(--marrom-fundo);color:#fff;padding:96px 0 112px}
+  .planos::before,.planos::after{content:"";position:absolute;z-index:-1;border-radius:50%;pointer-events:none}
+  .planos::before{width:640px;height:640px;left:-240px;top:-280px;background:radial-gradient(closest-side,rgba(249,115,22,.32),rgba(249,115,22,0))}
+  .planos::after{width:580px;height:580px;right:-220px;bottom:-260px;background:radial-gradient(closest-side,rgba(194,65,12,.4),rgba(194,65,12,0))}
+  .planos-topo{position:relative;text-align:center;max-width:820px;margin:0 auto 52px}
+  .planos-click{position:absolute;width:46px;height:46px;right:2%;top:-34px}
+  .planos h2{color:#fff;font-size:52px;font-weight:800}
+  .planos h2 .destaque{color:var(--pessego)}
+  .planos-topo p{font-size:18px;color:rgba(255,255,255,.82);margin-top:14px}
+  .planos-grade{list-style:none;margin:0 auto;padding:20px 0 0;display:grid;grid-template-columns:repeat(var(--colunas,3),minmax(0,380px));justify-content:center;align-items:stretch;gap:24px}
+  .planos-grade>li{display:flex;min-width:0}
+  .plano{position:relative;flex:1 1 auto;min-width:0;display:flex;flex-direction:column;background:#fff;color:var(--texto);border:2px solid transparent;border-radius:24px;padding:32px 28px 28px;box-shadow:0 18px 40px -18px rgba(0,0,0,.6)}
+  .plano.destacado{border:3px solid var(--laranja);padding-top:42px;box-shadow:0 0 0 6px rgba(249,115,22,.22),0 26px 60px -20px rgba(0,0,0,.75)}
+  .plano-selo{position:absolute;top:-17px;left:50%;transform:translateX(-50%);display:inline-flex;align-items:center;gap:6px;background:var(--marrom);color:#fff;font-size:13px;font-weight:700;letter-spacing:.02em;white-space:nowrap;border-radius:999px;padding:6px 14px 6px 10px;box-shadow:0 4px 12px -4px rgba(0,0,0,.5)}
+  .plano-selo svg{width:16px;height:16px;flex:0 0 16px}
+  .plano h3{font-size:28px;font-weight:800}
+  .plano-desc{font-size:15px;color:var(--texto-suave);margin-top:6px}
+  .plano-preco{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 6px;margin-top:18px}
+  .plano-preco b{font-family:var(--fonte-display);font-weight:800;font-size:clamp(40px,4.2vw,56px);line-height:1;letter-spacing:.01em;color:var(--marrom-fundo)}
+  .plano-preco span{font-size:16px;font-weight:600;color:var(--texto-suave)}
+  .plano-dias{align-self:flex-start;margin-top:12px;background:var(--pessego);color:var(--laranja-acao-hover);border:1px solid #FED7AA;border-radius:999px;font-size:13px;font-weight:700;padding:4px 12px}
+  .plano-itens{list-style:none;margin:22px 0 26px;padding:20px 0 0;border-top:1px dashed #E8C9B3;display:grid;gap:10px}
+  .plano-itens li{display:flex;gap:10px;font-size:15px;line-height:1.45}
+  .plano-itens svg{flex:0 0 20px;width:20px;height:20px;margin-top:1px}
+  .plano .btn-plano{margin-top:auto;width:100%;justify-content:center;text-align:center;background:var(--laranja-acao-hover);color:#fff;box-shadow:0 1px 3px rgba(0,0,0,.1),0 1px 2px rgba(0,0,0,.06)}
+  .plano .btn-plano:hover{background:var(--marrom)}
+  @media (min-width:901px){
+    /* O destaque fica um pouco mais alto que os outros na mesma linha */
+    .plano.destacado{margin:-18px 0;padding-bottom:46px}
+  }
+  @media (max-width:900px){
+    .planos{padding:64px 0 72px}
+    .planos h2{font-size:34px}
+    .planos-topo{margin-bottom:36px}
+    .planos-click{width:34px;height:34px;right:0;top:-28px}
+    .planos-grade{grid-template-columns:minmax(0,440px);gap:32px}
+    .plano{padding:28px 22px 24px}
+    .plano.destacado{padding-top:38px}
+  }
+  @media (prefers-reduced-motion:no-preference){
+    .plano{transition:transform .2s ease,box-shadow .2s ease}
+    .plano:hover{transform:translateY(-4px)}
+    .planos-grade.animar:not(.entrou) .plano{opacity:0}
+    .planos-grade.entrou .plano{animation:plano-entra .55s cubic-bezier(.2,.7,.2,1) backwards;animation-delay:calc(var(--i,0) * 110ms)}
+  }
+  @keyframes plano-entra{from{opacity:0;transform:translateY(28px)}to{opacity:1;transform:none}}
 </style>
 </head>
 <body>
@@ -399,7 +448,7 @@
 <header>
   <div class="wrap">
     <a href="/"><img src="/assets/images/logo/logo.png" width="347" height="134" alt="quemclica, agenda para fotógrafos"></a>
-    <nav aria-label="Principal"><a href="#recursos">Recursos</a><a href="#como-comecar">Como começar</a><a href="#duvidas">Dúvidas</a></nav>
+    <nav aria-label="Principal"><a href="#recursos">Recursos</a><a href="#como-comecar">Como começar</a><a href="#planos" id="menu-planos" hidden>Planos</a><a href="#duvidas">Dúvidas</a></nav>
     <div class="acoes"><a class="btn btn-fantasma" href="/sign-in">Entrar</a><a class="btn btn-primario" href="/sign-up">Começar grátis</a></div>
   </div>
 </header>
@@ -629,13 +678,25 @@
   </div>
 </section>
 
+<!-- 5b. Planos (plano 26): escondida até GET /api/Plano/Vitrine trazer ao menos um plano (script no fim da página) -->
+<section class="planos" id="planos" aria-labelledby="planos-titulo" hidden>
+  <div class="wrap">
+    <div class="planos-topo">
+      <svg class="planos-click" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><g fill="none" stroke="#F97316" stroke-width="7" stroke-linecap="round"><path d="M18 6 L20 26"/><path d="M50 14 L30 32"/><path d="M34 46 L58 50"/></g></svg>
+      <h2 id="planos-titulo">Escolha como usar o <span class="destaque">quemclica<svg class="rabisco" viewBox="0 0 300 20" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path d="M4 14 C60 4 120 18 180 9 S270 6 296 12" fill="none" stroke="#F97316" stroke-width="5" stroke-linecap="round"/></svg></span></h2>
+      <p>Sem cobrança no cadastro. A conta nasce no plano que você escolher.</p>
+    </div>
+    <ul class="planos-grade" id="planos-grade" role="list"></ul>
+  </div>
+</section>
+
 <!-- 6. Dúvidas -->
 <section class="duvidas" id="duvidas">
   <div class="wrap">
     <h2>Dúvidas</h2>
     <details open><summary>A minha equipe precisa instalar app ou criar login?</summary><p>Não. A equipe recebe o link do evento e o código de 4 números e abre direto no celular. Se quiser, o fotógrafo cria uma conta grátis para ver numa agenda os eventos em que foi escalado.</p></details>
     <details><summary>Funciona no celular?</summary><p>Sim. Tudo funciona no celular e no computador, e o link da equipe foi pensado primeiro para o celular.</p></details>
-    <details><summary>Como funciona o teste grátis?</summary><p>Quem coordena cria a conta e usa tudo por 15 dias com a equipe.</p></details>
+    <details><summary>Como funciona o teste grátis?</summary><p>Os planos pagos começam com 15 dias grátis, sem cartão. A conta Gratuito não tem teste porque é grátis sempre.</p></details>
     <details><summary>Sou fotógrafo da equipe. Preciso pagar?</summary><p>Não. A conta de fotógrafo é grátis e serve para ver, numa agenda, os eventos em que um coordenador escalou você. Para o evento aparecer, o coordenador precisa gravar o seu CPF ou CNPJ na Equipe do quemclica, e você cria a conta com o mesmo documento.</p></details>
     <details><summary>Serve para outros tipos de evento?</summary><p>Sim. Corrida, treino, CrossFit, moto passeio, casamento e academia já vêm prontos, e você pode criar os seus.</p></details>
     <details><summary>Outras equipes conseguem ver a minha agenda?</summary><p>Não. Cada conta enxerga só os próprios eventos, equipe e organizadores.</p></details>
@@ -679,6 +740,167 @@
   document.getElementById('fechar-aviso').addEventListener('click', function () {
     document.getElementById('aviso').hidden = true;
   });
+</script>
+<script>
+  // Vitrine de planos (plano 26): GET /api/Plano/Vitrine, anônimo e da mesma origem (o Nginx faz o proxy de /api/; no npm start, o proxy.conf.json).
+  // Dado da API entra na página SÓ por textContent/setAttribute (nunca innerHTML). Erro, demora de 8 s, JSON inválido ou lista vazia:
+  // a seção #planos e o link "Planos" do menu continuam escondidos e nada mais muda. Textos iguais aos de src/app/utils/plano-vitrine.ts.
+  (function () {
+    var secao = document.getElementById('planos');
+    var grade = document.getElementById('planos-grade');
+    var menu = document.getElementById('menu-planos');
+    if (!secao || !grade || !menu || !window.fetch) { return; }
+
+    var SVG = 'http://www.w3.org/2000/svg';
+    var SUFIXO = { 1: '/mês', 2: '/ano' };
+    var expirou = false;
+    var controle = window.AbortController ? new AbortController() : null;
+    var timer = setTimeout(function () { expirou = true; if (controle) { controle.abort(); } }, 8000);
+
+    function el(tag, classe, texto) {
+      var e = document.createElement(tag);
+      if (classe) { e.className = classe; }
+      if (texto) { e.textContent = texto; }
+      return e;
+    }
+    function svg(viewBox) {
+      var s = document.createElementNS(SVG, 'svg');
+      s.setAttribute('viewBox', viewBox);
+      s.setAttribute('aria-hidden', 'true');
+      s.setAttribute('focusable', 'false');
+      return s;
+    }
+    function caminho(pai, d, atributos) {
+      var p = document.createElementNS(SVG, 'path');
+      p.setAttribute('d', d);
+      for (var k in atributos) { p.setAttribute(k, atributos[k]); }
+      pai.appendChild(p);
+    }
+    function texto(v) { return typeof v === 'string' ? v.trim() : ''; }
+    function moeda(v) {
+      try { return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v); }
+      catch (e) { return 'R$ ' + v.toFixed(2).replace('.', ','); }
+    }
+    // Mesmas regras de valorPlano, sufixoPlano e diasGratisPlano (plano-vitrine.ts).
+    function semValor(p) { return p.Gratuito === true || !(Number(p.PLA_VALOR) > 0); }
+    function valor(p) { return semValor(p) ? 'Grátis' : moeda(Number(p.PLA_VALOR)); }
+    function sufixo(p) { return semValor(p) ? '' : (SUFIXO[p.PLA_RECORRENCIA] || ''); }
+    function dias(p) {
+      var d = Number(p.DiasGratis);
+      if (!(d > 0) || Math.floor(d) !== d) { return ''; }
+      return d === 1 ? '1 dia grátis' : d + ' dias grátis';
+    }
+    function check() {
+      var s = svg('0 0 20 20');
+      var c = document.createElementNS(SVG, 'circle');
+      c.setAttribute('cx', '10'); c.setAttribute('cy', '10'); c.setAttribute('r', '10'); c.setAttribute('fill', '#F97316');
+      s.appendChild(c);
+      caminho(s, 'M5.8 10.4l2.8 2.7 5.6-6', { fill: 'none', stroke: '#fff', 'stroke-width': '2.3', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
+      return s;
+    }
+    function clique() {
+      // Os três traços do "click!" da logo.
+      var s = svg('0 0 64 64');
+      var g = document.createElementNS(SVG, 'g');
+      g.setAttribute('fill', 'none'); g.setAttribute('stroke', '#F97316'); g.setAttribute('stroke-width', '8'); g.setAttribute('stroke-linecap', 'round');
+      caminho(g, 'M18 6 L20 26', {}); caminho(g, 'M50 14 L30 32', {}); caminho(g, 'M34 46 L58 50', {});
+      s.appendChild(g);
+      return s;
+    }
+
+    function cartao(p, i) {
+      var li = el('li');
+      var art = el('article', 'plano' + (p.PLA_DESTAQUE === true ? ' destacado' : ''));
+      var idNome = 'plano-nome-' + i;
+      art.setAttribute('aria-labelledby', idNome);
+      art.style.setProperty('--i', String(i));
+
+      if (p.PLA_DESTAQUE === true) {
+        var selo = el('span', 'plano-selo');
+        selo.appendChild(clique());
+        selo.appendChild(document.createTextNode('Recomendado'));
+        art.appendChild(selo);
+      }
+
+      var nome = el('h3', null, texto(p.PLA_NOME));
+      nome.id = idNome;
+      art.appendChild(nome);
+
+      var descricao = texto(p.PLA_DESCRICAO);
+      if (descricao) { art.appendChild(el('p', 'plano-desc', descricao)); }
+
+      var preco = el('p', 'plano-preco');
+      preco.appendChild(el('b', null, valor(p)));
+      var suf = sufixo(p);
+      if (suf) { preco.appendChild(el('span', null, suf)); }
+      art.appendChild(preco);
+
+      var d = dias(p);
+      if (d) { art.appendChild(el('span', 'plano-dias', d)); }
+
+      var itens = Array.isArray(p.Itens) ? p.Itens.map(texto).filter(Boolean) : [];
+      if (itens.length) {
+        var ul = el('ul', 'plano-itens');
+        ul.setAttribute('role', 'list');
+        itens.forEach(function (t) {
+          var item = el('li');
+          item.appendChild(check());
+          item.appendChild(el('span', null, t));
+          ul.appendChild(item);
+        });
+        art.appendChild(ul);
+      }
+
+      var botao = el('a', 'btn btn-plano', p.Gratuito === true ? 'Criar conta grátis' : 'Começar com ' + texto(p.PLA_NOME));
+      botao.href = '/sign-up?plano=' + encodeURIComponent(p.Id);
+      art.appendChild(botao);
+
+      li.appendChild(art);
+      return li;
+    }
+
+    function mostrar(lista) {
+      if (expirou || !Array.isArray(lista)) { return; }
+      var planos = lista.filter(function (p) { return p && typeof p === 'object' && texto(p.Id) && texto(p.PLA_NOME); });
+      if (!planos.length) { return; }
+
+      var fragmento = document.createDocumentFragment();
+      planos.forEach(function (p, i) { fragmento.appendChild(cartao(p, i)); });
+      grade.appendChild(fragmento);
+      grade.style.setProperty('--colunas', String(Math.min(planos.length, 3)));
+      secao.hidden = false;
+      menu.hidden = false;
+
+      // Entrada dos cartões quando a seção aparece na tela (o CSS só anima sem prefers-reduced-motion).
+      if (window.IntersectionObserver) {
+        grade.classList.add('animar');
+        var observador = new IntersectionObserver(function (entradas) {
+          if (entradas.some(function (e) { return e.isIntersecting; })) {
+            grade.classList.add('entrou');
+            observador.disconnect();
+          }
+        }, { threshold: 0, rootMargin: '0px 0px -60px 0px' });
+        observador.observe(grade);
+      }
+    }
+
+    fetch('/api/Plano/Vitrine', { headers: { Accept: 'application/json' }, credentials: 'omit', signal: controle ? controle.signal : undefined })
+      .then(function (r) {
+        if (!r.ok) { throw new Error('vitrine'); }
+        return r.json();
+      })
+      .then(function (lista) {
+        clearTimeout(timer);
+        mostrar(lista);
+      })
+      .catch(function () {
+        clearTimeout(timer);
+        // Falhou: a seção continua escondida (sem log no console).
+        while (grade.firstChild) { grade.removeChild(grade.firstChild); }
+        secao.hidden = true;
+        menu.hidden = true;
+      });
+  })();
 </script>
 </body>
 </html>

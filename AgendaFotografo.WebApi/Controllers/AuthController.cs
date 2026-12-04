@@ -59,6 +59,7 @@ public class AuthController(UserManager<Usuario> userManager, IConfiguration con
     private const string MsgCodigoOcupado = "Não foi possível conferir o código agora. Tente de novo.";
     private const string MsgJaTemSenha = "Sua conta já tem senha. Use Alterar senha.";
     private const string MsgUsuarioInativo = "Usuário inativo. Procure o administrador do sistema";
+    private const string MsgPlanoIndisponivel = "Este plano não está disponível. Escolha outro plano.";
     private const string MsgEsqueciSenha = "Se este e-mail tiver cadastro com senha, enviamos um código. Se você entra com o Google, use o botão Entrar com Google.";
     private readonly ILogger<AuthController> _logger = logger;
     private readonly EfDbContext _db = db;
@@ -308,7 +309,6 @@ public class AuthController(UserManager<Usuario> userManager, IConfiguration con
 
         var error = ValidationHelper.ValidateModel(model, new CadastroValidator());
         if (error is not null) return BadRequest(error);
-        var tipo = CadastroRegras.ObterTipo(model.ASS_TIPO);
 
         return await CriarAutocadastroAsync(new AssinanteCadastroDados
         {
@@ -316,11 +316,10 @@ public class AuthController(UserManager<Usuario> userManager, IConfiguration con
             Email = model.ASS_EMAIL,
             Telefone = model.ASS_TELEFONE,
             CpfCnpj = model.ASS_CPF_CNPJ,
-            Tipo = tipo,
             Origem = OrigemAssinante.Autocadastro,
             EmailConfirmado = false,
             ExigirTrocaSenha = false
-        }, model.Senha, null, "senha", cancellationToken);
+        }, model.PlanoId, model.Senha, null, "senha", cancellationToken);
     }
 
     /// <summary>
@@ -508,7 +507,6 @@ public class AuthController(UserManager<Usuario> userManager, IConfiguration con
 
         var error = ValidationHelper.ValidateModel(model, new CadastroGoogleValidator());
         if (error is not null) return BadRequest(error);
-        var tipo = CadastroRegras.ObterTipo(model.ASS_TIPO);
 
         return await CriarAutocadastroAsync(new AssinanteCadastroDados
         {
@@ -516,11 +514,10 @@ public class AuthController(UserManager<Usuario> userManager, IConfiguration con
             Email = google.Email,
             Telefone = model.ASS_TELEFONE,
             CpfCnpj = model.ASS_CPF_CNPJ,
-            Tipo = tipo,
             Origem = OrigemAssinante.Autocadastro,
             EmailConfirmado = true,
             ExigirTrocaSenha = false
-        }, null, new LoginExternoDados(ProvedorGoogle, google.Sub), "google", cancellationToken);
+        }, model.PlanoId, null, new LoginExternoDados(ProvedorGoogle, google.Sub), "google", cancellationToken);
     }
 
     /// <summary>Checagens comuns às duas actions do Google, nesta ordem: desligado, token inválido ou vencido, e-mail não verificado.</summary>
@@ -555,22 +552,32 @@ public class AuthController(UserManager<Usuario> userManager, IConfiguration con
 
     /// <summary>
     /// Cria o autocadastro numa única transação (assinante, usuário, perfil, login externo e tipos de evento padrão) e devolve o login.
-    /// Qualquer falha desfaz tudo. O log traz só o AssinanteId e a via (nunca senha, e-mail, CPF/CNPJ, telefone ou token).
+    /// Qualquer falha desfaz tudo. O log traz só o AssinanteId, o PlanoId, o tipo e a via (nunca senha, e-mail, CPF/CNPJ, telefone ou token).
+    /// Plano 26: o plano vem do cadastro e é conferido no banco (nunca no cache da vitrine): nulo ou vazio = plano do autocadastro;
+    /// informado = tem de existir, estar ativo e na vitrine. O tipo e o teste vêm do plano: Gratuito = Fotografo, sem teste; qualquer outro =
+    /// Coordenador, com teste só se o valor for maior que 0.
     /// </summary>
-    private async Task<IActionResult> CriarAutocadastroAsync(AssinanteCadastroDados dados, string? senha, LoginExternoDados? loginExterno,
-        string via, CancellationToken cancellationToken)
+    private async Task<IActionResult> CriarAutocadastroAsync(AssinanteCadastroDados dados, Guid? planoId, string? senha,
+        LoginExternoDados? loginExterno, string via, CancellationToken cancellationToken)
     {
         await _unitOfWork.BeginTransactionAsync(cancellationToken);
         try
         {
-            // Plano 24: "Coordeno uma equipe" entra no plano fixo do autocadastro; "Sou fotógrafo" entra como Gratuito (sem plano)
-            dados.PlanoId = dados.Tipo == TipoAssinante.Fotografo ? null : PlanosPadrao.CoordenadorCompletoId;
+            var idPedido = planoId is null || planoId == Guid.Empty ? PlanosPadrao.CoordenadorCompletoId : planoId.Value;
+            var plano = await _db.Planos.AsNoTracking()
+                .Where(p => p.Id == idPedido && p.PLA_ATIVO && p.PLA_MOSTRAR_LANDING)
+                .Select(p => new { p.Id, p.PLA_VALOR })
+                .FirstOrDefaultAsync(cancellationToken)
+                ?? throw new Exception(MsgPlanoIndisponivel);
 
-            // Só o coordenador tem teste grátis; o fotógrafo é grátis, sem prazo (plano 21)
-            dados.TesteAte = dados.Tipo == TipoAssinante.Fotografo
-                ? null
-                : TesteGratisRegra.CalcularTesteAte(
-                    DateOnly.FromDateTime(DateTime.Now), TesteGratisRegra.ObterDiasGratis(_configuration));
+            dados.PlanoId = plano.Id;
+            dados.Tipo = plano.Id == PlanosPadrao.GratuitoId ? TipoAssinante.Fotografo : TipoAssinante.Coordenador;
+
+            // Teste só em plano com valor maior que 0 que não seja o Gratuito (plano 26); sem teste, ASS_TESTE_ATE nulo
+            dados.TesteAte = TesteGratisRegra.PlanoTemTeste(plano.Id, plano.PLA_VALOR)
+                ? TesteGratisRegra.CalcularTesteAte(
+                    DateOnly.FromDateTime(DateTime.Now), TesteGratisRegra.ObterDiasGratis(_configuration))
+                : null;
 
             var (assinante, usuario) = await _cadastro.CriarAsync(dados, senha, loginExterno, cancellationToken);
 
@@ -579,8 +586,8 @@ public class AuthController(UserManager<Usuario> userManager, IConfiguration con
 
             // E-mail ligado e conta sem e-mail confirmado (cadastro manual): não emite o login; manda o código e responde pendente
             var pendente = _emailsConta.Ligado && !usuario.EmailConfirmed;
-            _logger.LogInformation("Autocadastro concluído. AssinanteId={AssinanteId} Tipo={Tipo} Via={Via} ConfirmacaoPendente={ConfirmacaoPendente}",
-                assinante.Id, dados.Tipo, via, pendente);
+            _logger.LogInformation("Autocadastro concluído. AssinanteId={AssinanteId} PlanoId={PlanoId} Tipo={Tipo} Via={Via} ConfirmacaoPendente={ConfirmacaoPendente}",
+                assinante.Id, dados.PlanoId, dados.Tipo, via, pendente);
 
             if (pendente)
             {

@@ -184,6 +184,10 @@
     .qc-mancha-1 { width: 420px; height: 420px; left: -140px; top: -120px; opacity: 0.7; }
     .qc-mancha-2 { width: 320px; height: 320px; right: -100px; bottom: -110px; opacity: 0.8; }
 
+    /* Modal dos planos do /sign-up (plano 26): abre no overlay do Material, fora do shell; usa as fontes e cores sem o fundo creme. */
+    &.qc-shell-dialogo { background: transparent; }
+    .qc-preco { font-family: var(--qc-fonte-display); font-weight: 800; line-height: 1.1; }
+
     /* Foco visível (substitui qualquer outline removido) */
     a:focus-visible,
     button:focus-visible,

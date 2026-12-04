@@ -54,7 +54,7 @@ export class AssinanteIndexComponent implements OnInit, AfterViewInit, OnDestroy
     dataSource = new MatTableDataSource<AssinanteListItem>([]);
     displayedColumns: string[] = ['ASS_NOME', 'ASS_EMAIL', 'ASS_TELEFONE', 'ASS_CPF_CNPJ', 'PlanoNome', 'ASS_ORIGEM', 'ASS_TESTE_ATE', 'ASS_ATIVO', 'LastLogin', 'Acoes'];
     readonly origemRotulo = ORIGEM_ASSINANTE_ROTULO;
-    /** Plano 24: ASS_TIPO 2 = Gratuito (sem plano). */
+    /** Plano 24: ASS_TIPO 2 = Gratuito (plano 26: ligado ao plano Gratuito). */
     readonly gratuito = TipoAssinante.Fotografo;
     readonly textoTeste = textoTeste;
     readonly testeEmAlerta = testeEmAlerta;

@@ -6,6 +6,6 @@ export class CadastroModel {
     ASS_TELEFONE: string;
     ASS_CPF_CNPJ: string;
     Senha: string;
-    /** TipoAssinante: 1 Coordenador, 2 Fotografo (plano 23: ASS_CPF_CNPJ aceita CPF ou CNPJ para os dois perfis). */
-    ASS_TIPO: number;
+    /** Plano escolhido na vitrine (plano 26); null = plano do autocadastro. O tipo da conta vem do plano (ASS_TIPO saiu do contrato). */
+    PlanoId: string | null;
 }

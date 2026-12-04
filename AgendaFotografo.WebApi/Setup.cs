@@ -181,6 +181,7 @@ public static class Setup
         services.AddMemoryCache();
         services.AddSingleton<SessaoUsuarioCache>();
         services.AddSingleton<PlanoModulosCache>();
+        services.AddSingleton<VitrineCache>();
         services.AddSingleton<LinkPublicoSegredos>();
         services.AddSingleton<LinkPublicoTentativas>();
         services.AddScoped(typeof(IBaseRepository<>), typeof(BaseRepository<>));
@@ -189,6 +190,7 @@ public static class Setup
         services.AddScoped<ICurrentUser, CurrentUser>();
         services.AddScoped<AssinanteEscopo>();
         services.AddScoped<ModulosAcesso>();
+        services.AddScoped<VitrineConsulta>();
         services.AddScoped<FotografoEscopo>();
         services.AddScoped<AgendaFotografo.WebApi.Services.Escalas.EscalaFotografoConsultas>();
         services.AddScoped<IAssinanteInicializacao, AssinanteInicializacao>();

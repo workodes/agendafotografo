@@ -47,6 +47,12 @@
                                             title="Plano de quem se cadastra pela tela de cadastro como coordenador">
                                             Padrão do autocadastro
                                         </span>
+                                        <!-- Plano 26: o Gratuito (role Fotografo, só vê a agenda da escala) -->
+                                        <span *ngIf="p.PlanoGratuito"
+                                            class="mt-1 leading-none rounded-full px-2 py-1 text-[11px] font-semibold inline-flex items-center whitespace-nowrap bg-gray-200 text-gray-800"
+                                            title="Conta de fotógrafo grátis: só vê a agenda dos eventos em que for escalada">
+                                            Gratuito
+                                        </span>
                                     </td>
                                 </ng-container>
 
@@ -61,7 +67,9 @@
                                 <ng-container matColumnDef="QtdModulos">
                                     <th mat-header-cell *matHeaderCellDef class="text-left hidden md:table-cell">Módulos</th>
                                     <td mat-cell *matCellDef="let p" class="whitespace-nowrap hidden md:table-cell">
-                                        {{ p.QtdModulos }} de {{ totalModulos }}
+                                        <!-- Plano 26: no Gratuito os módulos não se aplicam -->
+                                        <span *ngIf="p.PlanoGratuito; else qtdModulos" class="text-secondary">Não se aplica</span>
+                                        <ng-template #qtdModulos>{{ p.QtdModulos }} de {{ totalModulos }}</ng-template>
                                     </td>
                                 </ng-container>
 
@@ -92,7 +100,7 @@
                                                 <mat-icon svgIcon="heroicons_outline:pencil-square"></mat-icon>
                                                 <span>Editar</span>
                                             </button>
-                                            <button *ngIf="p.PLA_ATIVO && !p.PadraoAutocadastro" mat-menu-item type="button" (click)="inativar(p)">
+                                            <button *ngIf="p.PLA_ATIVO && !p.PadraoAutocadastro && !p.PlanoGratuito" mat-menu-item type="button" (click)="inativar(p)">
                                                 <mat-icon svgIcon="heroicons_outline:no-symbol"></mat-icon>
                                                 <span>Inativar</span>
                                             </button>

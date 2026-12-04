@@ -7,9 +7,8 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSelectModule } from '@angular/material/select';
-import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import { Opcao } from 'app/models/DTOs/responses/Opcao';
+import { PlanoOpcao } from 'app/models/DTOs/responses/PlanoOpcao';
 import { Assinante } from 'app/models/entities/Assinante';
 import { TipoAssinante } from 'app/models/enums/TipoAssinante';
 import { AssinanteService } from 'app/services/assinante.service';
@@ -26,8 +25,9 @@ export interface AlterarPlanoDialogData {
     ASS_CPF_CNPJ?: string | null;
 }
 
-// "Alterar plano" do assinante (Admin, plano 24): liga "Gratuito: só vê a agenda" ou escolhe o plano (Plano/Opcoes só com os
-// ativos, mais o plano atual mesmo inativo). Os avisos mudam conforme a troca; o próprio diálogo é a confirmação.
+// "Alterar plano" do assinante (Admin, planos 24 e 26): um select com os planos (Plano/Opcoes só com os ativos, mais o plano
+// atual mesmo inativo); o Gratuito é um plano da lista (Gratuito = true) e vem indicado. Os avisos dependem de o plano escolhido
+// ser o Gratuito ou não, comparado com o ASS_TIPO de hoje; o próprio diálogo é a confirmação.
 // Fecha devolvendo o assinante atualizado (AssinanteModel) quando salvou.
 @Component({
     standalone: true,
@@ -35,7 +35,7 @@ export interface AlterarPlanoDialogData {
     templateUrl: './alterar-plano-dialog.component.html',
     imports: [
         CommonModule, ReactiveFormsModule,
-        MatButtonModule, MatDialogModule, MatFormFieldModule, MatIconModule, MatProgressSpinnerModule, MatSelectModule, MatSlideToggleModule,
+        MatButtonModule, MatDialogModule, MatFormFieldModule, MatIconModule, MatProgressSpinnerModule, MatSelectModule,
     ],
 })
 export class AlterarPlanoDialogComponent implements OnInit {
@@ -45,11 +45,11 @@ export class AlterarPlanoDialogComponent implements OnInit {
     private _snackBar = inject(MatSnackBar);
     readonly data = inject<AlterarPlanoDialogData>(MAT_DIALOG_DATA);
 
+    /** Hoje a conta é Gratuito (ASS_TIPO = 2; plano 26: ASS_PLANO_ID = Id do plano Gratuito). */
     readonly eraGratuito = this.data.ASS_TIPO === TipoAssinante.Fotografo;
-    gratuito = new FormControl<boolean>(this.eraGratuito, { nonNullable: true });
-    plano = new FormControl<string | null>(this.eraGratuito ? null : (this.data.ASS_PLANO_ID ?? null));
+    plano = new FormControl<string | null>(this.data.ASS_PLANO_ID ?? null);
 
-    planos: Opcao[] = [];
+    planos: PlanoOpcao[] = [];
     carregando = false;
     erroCarga = '';
     salvando = false;
@@ -57,17 +57,6 @@ export class AlterarPlanoDialogComponent implements OnInit {
     erroApi = '';
 
     ngOnInit(): void {
-        this.gratuito.valueChanges.subscribe(g => {
-            this.erroApi = '';
-            if (g) {
-                this.plano.disable({ emitEvent: false });
-            } else {
-                this.plano.enable({ emitEvent: false });
-            }
-        });
-        if (this.eraGratuito) {
-            this.plano.disable({ emitEvent: false });
-        }
         this.plano.valueChanges.subscribe(() => (this.erroApi = ''));
         this.carregar();
     }
@@ -87,19 +76,32 @@ export class AlterarPlanoDialogComponent implements OnInit {
         });
     }
 
+    /**
+     * O plano escolhido é o Gratuito. Pela opção da API; se o plano atual não estiver na lista (ou a conta Gratuito ainda não
+     * tiver plano), vale o tipo de hoje.
+     */
+    get escolhidoGratuito(): boolean {
+        const id = this.plano.value;
+        const opcao = this.planos.find(p => p.Id === id);
+        if (opcao) {
+            return opcao.Gratuito;
+        }
+        return id === (this.data.ASS_PLANO_ID ?? null) ? this.eraGratuito : false;
+    }
+
     /** Troca entre Gratuito e plano (muda a role: a pessoa sai do sistema). */
     get trocaDeTipo(): boolean {
-        return this.gratuito.value !== this.eraGratuito;
+        return !!this.plano.value && this.escolhidoGratuito !== this.eraGratuito;
     }
 
     /** Conta com plano passando para Gratuito. */
     get paraGratuito(): boolean {
-        return !this.eraGratuito && this.gratuito.value;
+        return !this.eraGratuito && !!this.plano.value && this.escolhidoGratuito;
     }
 
     /** Continua com plano, só trocou qual. */
     get soTrocaDePlano(): boolean {
-        return !this.eraGratuito && !this.gratuito.value && !!this.plano.value && this.plano.value !== (this.data.ASS_PLANO_ID ?? null);
+        return !this.eraGratuito && !this.escolhidoGratuito && !!this.plano.value && this.plano.value !== (this.data.ASS_PLANO_ID ?? null);
     }
 
     /** O Gratuito exige o CPF/CNPJ gravado (a API confere de novo). */
@@ -115,12 +117,12 @@ export class AlterarPlanoDialogComponent implements OnInit {
         if (this.salvando || this.carregando || !!this.erroCarga || !this.mudou || this.faltaDocumento) {
             return false;
         }
-        return this.gratuito.value || !!this.plano.value;
+        return !!this.plano.value;
     }
 
-    /** Situação atual, em texto. */
+    /** Situação atual, em texto (o plano Gratuito pode ter sido renomeado pelo Admin). */
     get situacaoAtual(): string {
-        return this.eraGratuito ? 'Gratuito (só vê a agenda)' : (this.data.PlanoNome || 'Sem plano');
+        return this.eraGratuito ? `${this.data.PlanoNome || 'Gratuito'} (só vê a agenda)` : (this.data.PlanoNome || 'Sem plano');
     }
 
     salvar(): void {
@@ -132,8 +134,7 @@ export class AlterarPlanoDialogComponent implements OnInit {
         this._ref.disableClose = true;
         this._service.AlterarPlano({
             Id: this.data.Id,
-            Gratuito: this.gratuito.value,
-            ASS_PLANO_ID: this.gratuito.value ? null : this.plano.value,
+            ASS_PLANO_ID: this.plano.value!,
         }).subscribe({
             next: atualizado => {
                 this.salvando = false;

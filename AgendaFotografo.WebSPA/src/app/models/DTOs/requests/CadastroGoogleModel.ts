@@ -5,6 +5,6 @@ export class CadastroGoogleModel {
     ASS_NOME: string;
     ASS_TELEFONE: string;
     ASS_CPF_CNPJ: string;
-    /** TipoAssinante: 1 Coordenador, 2 Fotografo. */
-    ASS_TIPO: number;
+    /** Plano escolhido na vitrine (plano 26); null = plano do autocadastro. O tipo da conta vem do plano (ASS_TIPO saiu do contrato). */
+    PlanoId: string | null;
 }

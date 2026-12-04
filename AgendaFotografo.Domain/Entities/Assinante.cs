@@ -26,7 +26,8 @@ public class Assinante : BaseEntity
     public TipoAssinante ASS_TIPO { get; set; } = TipoAssinante.Coordenador;
 
     /// <summary>
-    /// Plano da conta (plano 24). Nulo = sem plano: o Gratuito sempre; um coordenador só na janela entre a migration e o Seed (fica só com a base).
+    /// Plano da conta (planos 24 e 26). No Gratuito é o <c>PlanosPadrao.GratuitoId</c> (invariante: ASS_TIPO = 2 se e somente se
+    /// ASS_PLANO_ID = GratuitoId). Nulo só na janela entre a migration e o Seed, que liga cada conta ao plano certo (sem plano = só a base).
     /// </summary>
     public Guid? ASS_PLANO_ID { get; set; }
     public Plano? Plano { get; set; }

@@ -16,11 +16,11 @@ export class Assinante {
     /** Só saída (TipoAssinante, plano 24: 1 = com plano, 2 = Gratuito). */
     ASS_TIPO?: number;
     /**
-     * Plano 24. Entrada só no Criar (null = plano do autocadastro); o Atualizar ignora (a troca é pelo AlterarPlano).
-     * Na saída, null no Gratuito.
+     * Plano 24. Entrada só no Criar (null = plano do autocadastro; o Gratuito é recusado); o Atualizar ignora (a troca é pelo AlterarPlano).
+     * Na saída, o Gratuito vem com o Id do plano Gratuito (plano 26); a conta Gratuito é identificada por ASS_TIPO = 2.
      */
     ASS_PLANO_ID?: string | null;
-    /** Só saída: nome do plano (null = Gratuito). */
+    /** Só saída: nome do plano (também no Gratuito, plano 26). */
     PlanoNome?: string | null;
     /** Só saída (OrigemAssinante). */
     ASS_ORIGEM?: number;

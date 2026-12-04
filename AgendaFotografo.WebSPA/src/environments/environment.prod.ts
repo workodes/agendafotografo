@@ -47,6 +47,8 @@ export const environment = {
         excluir: `${baseUrl}/Plano/Excluir`,
         opcoes: `${baseUrl}/Plano/Opcoes`,
         modulos: `${baseUrl}/Plano/Modulos`,
+        // Plano 26: vitrine pública (anônima, a única chave de Plano sem login), usada no /sign-up.
+        vitrine: `${baseUrl}/Plano/Vitrine`,
     },
 
     Membro: {

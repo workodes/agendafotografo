@@ -15,18 +15,19 @@
         <div *ngIf="erroApi" role="alert" class="mb-3 p-3 rounded-lg border border-red-200 bg-red-50 text-red-800 text-sm">{{ erroApi }}</div>
 
         <div class="flex flex-col gap-4">
-            <div class="flex flex-col gap-1">
-                <mat-slide-toggle [formControl]="gratuito">Gratuito: só vê a agenda</mat-slide-toggle>
-                <span class="text-xs text-secondary">A conta só vê os eventos em que outros coordenadores a escalarem pelo CPF/CNPJ. Ligado, o plano não vale.</span>
-            </div>
-
             <mat-form-field appearance="fill" floatLabel="always" class="fuse-mat-rounded fuse-mat-dense w-full" subscriptSizing="dynamic">
                 <mat-label>Plano</mat-label>
                 <mat-select [formControl]="plano" placeholder="Escolha o plano">
-                    <mat-option *ngFor="let p of planos" [value]="p.Id">{{ p.Nome }}</mat-option>
+                    <!-- Plano 26: o Gratuito é um plano da lista, indicado no texto da opção -->
+                    <mat-option *ngFor="let p of planos" [value]="p.Id">{{ p.Nome }}<span *ngIf="p.Gratuito" class="text-secondary"> · conta Gratuito, só vê a agenda</span></mat-option>
                 </mat-select>
-                <mat-hint *ngIf="!gratuito.value">Só aparecem os planos ativos (e o plano atual).</mat-hint>
+                <mat-hint>Só aparecem os planos ativos (e o plano atual).</mat-hint>
             </mat-form-field>
+
+            <div *ngIf="escolhidoGratuito" role="note" class="flex items-start gap-2 p-3 rounded-lg bg-gray-100 text-secondary text-sm">
+                <mat-icon class="icon-size-5 shrink-0 text-current" svgIcon="heroicons_outline:information-circle"></mat-icon>
+                <span>No Gratuito, a conta só vê os eventos em que outros coordenadores a escalarem pelo CPF/CNPJ. Os módulos de plano não se aplicam.</span>
+            </div>
 
             <!-- Avisos conforme a troca -->
             <div *ngIf="faltaDocumento" role="alert" class="flex items-start gap-2 p-3 rounded-lg border border-red-200 bg-red-50 text-red-800 text-sm">
