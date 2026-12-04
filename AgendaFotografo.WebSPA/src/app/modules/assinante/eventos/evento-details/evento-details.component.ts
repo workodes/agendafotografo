@@ -40,6 +40,7 @@ import { diaSemana, formatarDataComDiaSemana, formatarDataIso, formatarHora, hor
 import { textoOutrosEventos } from 'app/utils/escala';
 import { mensagemErro } from 'app/utils/mensagem-erro';
 import { contarPendencias, formatarPrazo } from 'app/utils/pendencia';
+import { EventoCandidaturaItem } from 'app/models/DTOs/responses/EventoCandidaturaItem';
 import { EventoLinkItem } from 'app/models/DTOs/responses/EventoLinkItem';
 import { ProgressoPendenciasComponent } from 'app/modules/shared/components/progresso-pendencias/progresso-pendencias.component';
 import { CampoLocalComponent } from 'app/modules/shared/components/campo-local/campo-local.component';
@@ -47,6 +48,7 @@ import { LocalSugestao } from 'app/models/DTOs/responses/LocalSugestao';
 import { normalizarUrl, urlHttp } from 'app/utils/url-evento';
 import { EscalarMembroDialogComponent, EscalarMembroDialogData } from '../escalar-membro-dialog/escalar-membro-dialog.component';
 import { EventoArquivoComponent } from '../evento-arquivo/evento-arquivo.component';
+import { EventoCandidaturasComponent } from '../evento-candidaturas/evento-candidaturas.component';
 import { EventoLinkPublicoComponent } from '../evento-link-publico/evento-link-publico.component';
 import { PENDENCIA_DIALOG_CONFIG, PendenciaDialogComponent, PendenciaDialogData, PendenciaDialogResultado } from '../../pendencias/pendencia-dialog/pendencia-dialog.component';
 import { PendenciaStatusChipComponent } from '../../pendencias/pendencia-status-chip/pendencia-status-chip.component';
@@ -77,6 +79,7 @@ const SECOES_FICHA: SecaoFicha[] = [
     { id: 'sec-dados', rotulo: 'Dados do evento', subtitulo: 'Nome, data, hora e links' },
     { id: 'sec-local', rotulo: 'Local e rota', subtitulo: 'Largada, chegada e percurso' },
     { id: 'sec-equipe', rotulo: 'Equipe', subtitulo: 'Quem vai cobrir', bloqueadaNoNovo: true },
+    { id: 'sec-candidaturas', rotulo: 'Candidaturas', subtitulo: 'Vagas para a equipe', bloqueadaNoNovo: true, modulo: ModuloPlano.Candidaturas },
     { id: 'sec-pendencias', rotulo: 'Pendências', subtitulo: 'O que falta fazer', bloqueadaNoNovo: true },
     { id: 'sec-observacoes', rotulo: 'Observações', subtitulo: 'Para a equipe e internas' },
     { id: 'sec-link', rotulo: 'Link público', subtitulo: 'Página para a equipe', bloqueadaNoNovo: true, modulo: ModuloPlano.LinkPublico },
@@ -93,18 +96,20 @@ const SECOES_FICHA: SecaoFicha[] = [
         CommonModule, RouterModule, ReactiveFormsModule,
         MatButtonModule, MatCheckboxModule, MatDatepickerModule, MatFormFieldModule, MatIconModule, MatInputModule,
         MatProgressSpinnerModule, MatSelectModule, CustomSearchSelectComponent,
-        EventoArquivoComponent, EventoLinkPublicoComponent, PendenciaStatusChipComponent, ProgressoPendenciasComponent,
+        EventoArquivoComponent, EventoCandidaturasComponent, EventoLinkPublicoComponent, PendenciaStatusChipComponent, ProgressoPendenciasComponent,
         CampoLocalComponent,
     ],
 })
 export class EventoDetailsComponent implements OnInit, AfterViewInit, OnDestroy {
     @ViewChild('rolagem') rolagem?: ElementRef<HTMLElement>;
+    @ViewChild(EventoCandidaturasComponent) candidaturas?: EventoCandidaturasComponent;
     private _planoModulo = inject(PlanoModuloService);
     /** Seções visíveis (plano 24: Link público só com o módulo no plano). */
     get secoes(): SecaoFicha[] {
         return SECOES_FICHA.filter(s => !s.modulo || this._planoModulo.Liberado(s.modulo));
     }
     get linkLiberado(): boolean { return this._planoModulo.Liberado(ModuloPlano.LinkPublico); }
+    get candidaturasLiberado(): boolean { return this._planoModulo.Liberado(ModuloPlano.Candidaturas); }
     /** "Ver o dia": Visão do dia, ou a Agenda no dia sem o módulo Visão da semana (plano 24). */
     get destinoDia(): DestinoDia {
         return destinoDoDia(this.evento?.EVE_DATA, this._planoModulo.Liberado(ModuloPlano.VisaoSemana));
@@ -112,6 +117,8 @@ export class EventoDetailsComponent implements OnInit, AfterViewInit, OnDestroy 
     secaoAtual = SECOES_FICHA[0].id;
     // Selo do Link público: vem do `linkChange` da seção (nulo = ainda não carregou).
     linkItem: EventoLinkItem | null = null;
+    // Selo "N aguardando" da seção Candidaturas (plano 25): vem do `candidaturaChange` da seção.
+    aguardandoCandidaturas = 0;
     private _observador?: IntersectionObserver;
     form: FormGroup;
     // Preenchido na edição (vem do resolver e é atualizado ao salvar).
@@ -274,6 +281,7 @@ export class EventoDetailsComponent implements OnInit, AfterViewInit, OnDestroy 
             this.equipe = d?.equipe ?? [];
             this.pendencias = d?.pendencias ?? [];
             this.linkItem = null;
+            this.aguardandoCandidaturas = 0;
             this.evento = d?.evento ?? null;
             this.rascunhoAssistente = this.evento ? null : this.lerRascunhoAssistente();
             this.arquivos = [...(this.evento?.Arquivos ?? [])];
@@ -315,6 +323,16 @@ export class EventoDetailsComponent implements OnInit, AfterViewInit, OnDestroy 
 
     aoMudarLink(link: EventoLinkItem | null): void {
         this.linkItem = link;
+    }
+
+    aoMudarCandidatura(item: EventoCandidaturaItem | null): void {
+        this.aguardandoCandidaturas = item?.Aguardando ?? 0;
+    }
+
+    // Candidato aprovado: a API já escalou a pessoa; relê a Equipe e avisa a lista do dia/agenda.
+    aoAprovarCandidato(): void {
+        this._service.NotificarAlteracao();
+        this.recarregarEquipe();
     }
 
     // Texto do selo do Link público.
@@ -509,10 +527,11 @@ export class EventoDetailsComponent implements OnInit, AfterViewInit, OnDestroy 
             .afterClosed().pipe(filter((r): r is EventoMembroItem[] => !!r?.length)).subscribe(itens => {
                 this.equipe = [...this.equipe, ...itens];
                 this._service.NotificarAlteracao();
+                this.candidaturas?.recarregarCandidatos();
                 const conflito = itens.filter(i => i.OutrosEventos?.length).map(i => i.MEM_NOME);
                 const nomes = itens.length === 1 ? itens[0].MEM_NOME : `${itens.length} membros`;
                 if (conflito.length) {
-                    this._snackBar.open(`${nomes} escalado(s). Atenção: ${conflito.join(', ')} já está(ão) em outro evento no mesmo dia.`, 'X', { duration: 8000 });
+                    this._snackBar.open(`${nomes} escalado(s). Atenção: ${conflito.join(', ')} já está(ão) em outro evento no mesmo dia e horário.`, 'X', { duration: 8000 });
                 } else {
                     this._snackBar.open(`${nomes} escalado(s).`, 'X', { duration: 3000 });
                 }
@@ -560,6 +579,7 @@ export class EventoDetailsComponent implements OnInit, AfterViewInit, OnDestroy 
                     this.ocupadoEscala = false;
                     this.equipe = this.equipe.filter(x => x.Id !== m.Id);
                     this._service.NotificarAlteracao();
+                    this.candidaturas?.recarregarCandidatos();
                     this._snackBar.open(`${m.MEM_NOME} removido da escala.`, 'X', { duration: 3000 });
                 },
                 error: error => {
@@ -766,7 +786,10 @@ export class EventoDetailsComponent implements OnInit, AfterViewInit, OnDestroy 
             return;
         }
         this._service.Membros(this.evento.Id).subscribe({
-            next: equipe => (this.equipe = equipe),
+            next: equipe => {
+                this.equipe = equipe;
+                this.candidaturas?.recarregarCandidatos();
+            },
             error: () => { /* mantém a escala na tela; o alerta fica desatualizado até recarregar */ },
         });
     }

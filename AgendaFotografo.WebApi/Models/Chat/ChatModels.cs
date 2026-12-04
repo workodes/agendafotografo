@@ -60,7 +60,7 @@ public class ChatRascunhoMembro
     public FuncaoMembro MEM_FUNCAO { get; set; }
     public string? EVM_POSICAO { get; set; }
 
-    /// <summary>Outros eventos não cancelados do membro na mesma data (conflito; só avisa).</summary>
+    /// <summary>Outros eventos não cancelados do membro na mesma data e hora (conflito; só avisa).</summary>
     public List<EventoResumo> OutrosEventos { get; set; } = [];
 }
 

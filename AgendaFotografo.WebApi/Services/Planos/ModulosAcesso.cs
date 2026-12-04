@@ -59,6 +59,16 @@ public class ModulosAcesso(ICurrentUser currentUser, EfDbContext db, SessaoUsuar
         return (await DoPlanoAsync(assinanteId, conta.ASS_PLANO_ID, cancellationToken)).Modulos.Contains(modulo);
     }
 
+    /// <summary>
+    /// Ids dos assinantes (conta com plano, ASS_TIPO = 1) cujo plano libera o módulo, como consulta (para usar dentro de outra consulta, sem N+1).
+    /// Tudo do banco, sem cache; mesma regra de <see cref="LiberadoParaAssinanteAsync"/>.
+    /// </summary>
+    public IQueryable<Guid> AssinantesComModulo(ModuloPlano modulo)
+        => _db.Assinantes.AsNoTracking()
+            .Where(a => a.ASS_TIPO == TipoAssinante.Coordenador && a.ASS_PLANO_ID != null
+                        && _db.PlanoModulos.Any(m => m.PLM_PLANO_ID == a.ASS_PLANO_ID && m.PLM_MODULO == modulo))
+            .Select(a => a.Id);
+
     private async Task<ModulosUsuario> DoPlanoAsync(Guid? assinanteId, Guid? planoId, CancellationToken cancellationToken)
     {
         if (planoId is null) return ModulosUsuario.Vazio with { AssinanteId = assinanteId };

@@ -69,3 +69,12 @@ public class EventoValidator : AbstractValidator<EventoModel>
            Uri.TryCreate(valor, UriKind.Absolute, out var uri) &&
            (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps) && !string.IsNullOrEmpty(uri.Host);
 }
+
+/// <summary>Troca só do status do evento (<c>Evento/AtualizarStatus</c>).</summary>
+public class EventoStatusValidator : AbstractValidator<EventoStatusModel>
+{
+    public EventoStatusValidator()
+    {
+        RuleFor(x => x.EVE_STATUS).Must(s => Enum.IsDefined(s)).WithMessage("Status inválido");
+    }
+}

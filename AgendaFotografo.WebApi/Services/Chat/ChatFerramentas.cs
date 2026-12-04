@@ -298,7 +298,7 @@ public class ChatFerramentas(
         evento.OrganizadorNome = organizadorNome;
 
         // Conflito de escala: só avisa
-        var outros = await escalaConsultas.OutrosEventosAsync(_assinanteId, dia, null, guids, cancellationToken);
+        var outros = await escalaConsultas.OutrosEventosAsync(_assinanteId, dia, horario, null, guids, cancellationToken);
         var rascunho = new ChatRascunho { Evento = evento };
         foreach (var (id, posicao) in escalados)
         {

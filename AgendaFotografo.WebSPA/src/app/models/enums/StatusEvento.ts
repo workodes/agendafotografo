@@ -34,3 +34,14 @@ export const STATUS_EVENTO_PONTO: Record<number, string> = {
     [StatusEvento.Realizado]: 'bg-blue-500',
     [StatusEvento.Cancelado]: 'bg-gray-400',
 };
+
+// Ordem de exibição dentro do dia (Agenda, Visão do dia e menu do status). Espelha AgendaConsulta.OrdemStatus da API.
+export const STATUS_EVENTO_ORDEM: number[] = [
+    StatusEvento.Confirmado, StatusEvento.Pendente, StatusEvento.Realizado, StatusEvento.Cancelado,
+];
+
+/** Posição do status na ordem de exibição (0 = primeiro). */
+export function posicaoStatusEvento(status: number): number {
+    const i = STATUS_EVENTO_ORDEM.indexOf(status);
+    return i < 0 ? STATUS_EVENTO_ORDEM.length : i;
+}

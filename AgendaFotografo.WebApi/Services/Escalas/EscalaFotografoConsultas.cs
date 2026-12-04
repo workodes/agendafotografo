@@ -15,13 +15,18 @@ namespace AgendaFotografo.WebApi.Services.Escalas;
 /// <c>MEM_ATIVO</c> não interfere. Removido da escala, evento excluído, documento trocado/apagado ou coordenador bloqueado = some.
 /// Nunca loga o documento.
 /// </summary>
-public class EscalaFotografoConsultas(IBaseRepository<EventoMembro> repEventoMembro, FotografoEscopo fotografoEscopo)
+public class EscalaFotografoConsultas(IBaseRepository<EventoMembro> repEventoMembro, IBaseRepository<Membro> repMembro, FotografoEscopo fotografoEscopo)
 {
     private readonly IBaseRepository<EventoMembro> _repEventoMembro = repEventoMembro;
+    private readonly IBaseRepository<Membro> _repMembro = repMembro;
     private readonly FotografoEscopo _fotografoEscopo = fotografoEscopo;
 
-    /// <summary>Linhas de escala vinculadas ao fotógrafo logado; nulo quando a conta não tem documento de 11 (CPF) ou 14 (CNPJ) dígitos.</summary>
-    private async Task<IQueryable<EventoMembro>?> ConsultarAsync(CancellationToken cancellationToken)
+    /// <summary>
+    /// Membros vinculados à conta logada (plano 25 reaproveita a regra do plano 23): mesmo documento (<c>MEM_CPF</c>), de OUTRO assinante,
+    /// do tipo Coordenador e ativo. Não filtra <c>MEM_ATIVO</c> (quem precisa disso filtra). Nulo quando a conta não tem documento de 11 (CPF)
+    /// ou 14 (CNPJ) dígitos. Predicado único: também é a base de <see cref="ConsultarAsync"/>.
+    /// </summary>
+    public async Task<IQueryable<Membro>?> MembrosVinculadosAsync(CancellationToken cancellationToken)
     {
         var conta = await _fotografoEscopo.ObterContaEscalaAsync(cancellationToken);
         var cpf = conta.Cpf;
@@ -29,16 +34,27 @@ public class EscalaFotografoConsultas(IBaseRepository<EventoMembro> repEventoMem
         if (string.IsNullOrEmpty(cpf) || cpf.Length is not (11 or 14) || !cpf.All(char.IsAsciiDigit)) return null;
 
         var contaId = conta.AssinanteId;
+        return _repMembro.SelectContext().AsNoTracking()
+            .Where(m => m.MEM_CPF == cpf
+                        && m.MEM_ASSINANTE_ID != contaId
+                        && m.Assinante!.ASS_TIPO == TipoAssinante.Coordenador
+                        && m.Assinante.ASS_ATIVO);
+    }
+
+    /// <summary>Linhas de escala vinculadas ao fotógrafo logado; nulo quando a conta não tem documento de 11 (CPF) ou 14 (CNPJ) dígitos.</summary>
+    private async Task<IQueryable<EventoMembro>?> ConsultarAsync(CancellationToken cancellationToken)
+    {
+        var membros = await MembrosVinculadosAsync(cancellationToken);
+        if (membros is null) return null;
+
+        var membroIds = membros.Select(m => m.Id);
         return _repEventoMembro.SelectContext().AsNoTracking()
-            .Where(x => x.Membro!.MEM_CPF == cpf
-                        && x.Membro.MEM_ASSINANTE_ID != contaId
-                        && x.Membro.Assinante!.ASS_TIPO == TipoAssinante.Coordenador
-                        && x.Membro.Assinante.ASS_ATIVO
-                        && x.EVM_ASSINANTE_ID == x.Membro.MEM_ASSINANTE_ID
+            .Where(x => membroIds.Contains(x.EVM_MEMBRO_ID)
+                        && x.EVM_ASSINANTE_ID == x.Membro!.MEM_ASSINANTE_ID
                         && x.Evento!.EVE_ASSINANTE_ID == x.Membro.MEM_ASSINANTE_ID);
     }
 
-    /// <summary>Eventos do período (inclusivo), cada um uma vez, na ordem: data, hora (nula por último), nome e Id.</summary>
+    /// <summary>Eventos do período (inclusivo), cada um uma vez, na ordem: data, cancelados por último, hora (nula por último), nome e Id.</summary>
     public async Task<List<EscalaItem>> ListarAsync(DateOnly de, DateOnly ate, CancellationToken cancellationToken)
     {
         var query = await ConsultarAsync(cancellationToken);
@@ -46,7 +62,8 @@ public class EscalaFotografoConsultas(IBaseRepository<EventoMembro> repEventoMem
 
         var linhas = await query
             .Where(x => x.Evento!.EVE_DATA >= de && x.Evento.EVE_DATA <= ate)
-            .OrderBy(x => x.Evento!.EVE_DATA).ThenBy(x => x.Evento!.EVE_HORA == null).ThenBy(x => x.Evento!.EVE_HORA)
+            .OrderBy(x => x.Evento!.EVE_DATA).ThenBy(x => x.Evento!.EVE_STATUS == StatusEvento.Cancelado)
+            .ThenBy(x => x.Evento!.EVE_HORA == null).ThenBy(x => x.Evento!.EVE_HORA)
             .ThenBy(x => x.Evento!.EVE_NOME).ThenBy(x => x.EVM_EVENTO_ID).ThenBy(x => x.Id)
             .Select(x => new EscalaItem
             {

@@ -32,5 +32,8 @@ public enum ModuloPlano
     Assistente = 6,
 
     [Description("Financeiro")]
-    Financeiro = 7
+    Financeiro = 7,
+
+    [Description("Candidaturas")]
+    Candidaturas = 8
 }

@@ -6,4 +6,5 @@ export enum TipoAviso {
     EventoProximo = 3,
     ConflitoEscala = 4,
     EventosPassadosSemBaixa = 5,
+    CandidaturasAguardando = 6,
 }

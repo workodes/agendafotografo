@@ -50,6 +50,13 @@ export class MenuData {
                 icon: 'heroicons_outline:calendar-days',
                 link: `/${ROLE_NAMES.Fotografo.toLowerCase()}/agenda`,
             },
+            {
+                id: 'vagas',
+                title: 'Vagas',
+                type: 'basic',
+                icon: 'heroicons_outline:hand-raised',
+                link: `/${ROLE_NAMES.Fotografo.toLowerCase()}/vagas`,
+            },
         ],
         [ROLE_NAMES.Assinante]: this.montarMenu(ROLE_NAMES.Assinante.toLowerCase(), [
             {
@@ -58,6 +65,13 @@ export class MenuData {
                 type: 'basic',
                 icon: 'heroicons_outline:calendar-days',
                 link: `/${ROLE_NAMES.Assinante.toLowerCase()}/agenda`,
+            },
+            {
+                id: 'vagas',
+                title: 'Vagas',
+                type: 'basic',
+                icon: 'heroicons_outline:hand-raised',
+                link: `/${ROLE_NAMES.Assinante.toLowerCase()}/vagas`,
             },
             {
                 id: 'visao-do-dia',
@@ -123,6 +137,15 @@ export class MenuData {
                         type: 'basic',
                         icon: 'heroicons_outline:tag',
                         link: `/${ROLE_NAMES.Assinante.toLowerCase()}/tipos-evento`,
+                    },
+                    // Plano 25: Grupos só com o módulo Candidaturas no plano.
+                    {
+                        id: 'cadastros.grupos',
+                        title: 'Grupos',
+                        type: 'basic',
+                        icon: 'heroicons_outline:user-group',
+                        link: `/${ROLE_NAMES.Assinante.toLowerCase()}/grupos`,
+                        meta: { modulo: ModuloPlano.Candidaturas },
                     },
                     {
                         id: 'cadastros.checklist-padrao',

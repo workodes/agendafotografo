@@ -19,7 +19,8 @@ import { AgendaFiltro } from 'app/models/DTOs/filters/AgendaFiltro';
 import { EscalaItem } from 'app/models/DTOs/responses/EscalaItem';
 import { EventoListItem } from 'app/models/DTOs/responses/EventoListItem';
 import { Opcao } from 'app/models/DTOs/responses/Opcao';
-import { STATUS_EVENTO, STATUS_EVENTO_COR, STATUS_EVENTO_PONTO, STATUS_EVENTO_ROTULO, StatusEvento } from 'app/models/enums/StatusEvento';
+import { STATUS_EVENTO, STATUS_EVENTO_COR, STATUS_EVENTO_PONTO, STATUS_EVENTO_ROTULO, StatusEvento, posicaoStatusEvento } from 'app/models/enums/StatusEvento';
+import { EventoStatusChipComponent } from 'app/modules/shared/components/evento-status-chip/evento-status-chip.component';
 import { FiltroBotaoComponent } from 'app/modules/shared/components/filtro-painel/filtro-botao.component';
 import { FiltroPainelComponent } from 'app/modules/shared/components/filtro-painel/filtro-painel.component';
 import { FecharComEscDirective } from 'app/modules/shared/directives/fechar-com-esc.directive';
@@ -96,6 +97,7 @@ function semAcento(t: string | null | undefined): string {
         CommonModule, RouterModule, ReactiveFormsModule,
         MatButtonModule, MatButtonToggleModule, MatFormFieldModule, MatIconModule, MatProgressSpinnerModule, MatSelectModule,
         FiltroBotaoComponent, FiltroPainelComponent, FecharComEscDirective, CustomSearchSelectComponent, ProgressoPendenciasComponent,
+        EventoStatusChipComponent,
     ],
 })
 export class AgendaComponent implements OnInit, OnDestroy {
@@ -479,8 +481,9 @@ export class AgendaComponent implements OnInit, OnDestroy {
         };
     }
 
-    // Junta próprios e outras equipes (só visual), aplica a cidade às outras equipes, ordena por hora ("a confirmar" por último,
-    // próprios antes em empate; a ordem da API é mantida entre iguais), distribui pelos dias da grade e monta os grupos da Lista.
+    // Junta próprios e outras equipes (só visual), aplica a cidade às outras equipes, ordena por status (Confirmado, Pendente,
+    // Realizado, Cancelado; outra equipe conta como Confirmado, ou Cancelado se cancelado), depois hora ("a confirmar" por último)
+    // e próprios antes em empate (a ordem da API é mantida entre iguais), distribui pelos dias da grade e monta os grupos da Lista.
     private montar(): void {
         const cidade = semAcento(this.cidade);
         const itens: ItemAgenda[] = [
@@ -505,8 +508,10 @@ export class AgendaComponent implements OnInit, OnDestroy {
             }
         }
         const rank = (i: ItemAgenda) => (i.origem === 'proprio' ? 0 : 1);
+        const status = (i: ItemAgenda) => posicaoStatusEvento(
+            i.origem === 'proprio' ? i.evento.EVE_STATUS : (i.escala.Cancelado ? StatusEvento.Cancelado : StatusEvento.Confirmado));
         for (const lista of porDia.values()) {
-            lista.sort((a, b) => (a.hora ?? '99:99:99').localeCompare(b.hora ?? '99:99:99') || rank(a) - rank(b));
+            lista.sort((a, b) => status(a) - status(b) || (a.hora ?? '99:99:99').localeCompare(b.hora ?? '99:99:99') || rank(a) - rank(b));
         }
 
         this.celulas = gradeDoMes(this.mes).map(dia => {

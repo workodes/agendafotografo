@@ -32,6 +32,10 @@ public class EventoMap : BaseMap<Evento>
         builder.Property(x => x.EVE_OBSERVACOES_EQUIPE).HasColumnType("longtext");
         builder.Property(x => x.EVE_NOTAS_INTERNAS).HasColumnType("longtext");
 
+        builder.Property(x => x.EVE_CANDIDATURA_ABERTA).IsRequired();
+        builder.Property(x => x.EVE_CANDIDATURA_SO_GRUPOS).IsRequired();
+        builder.Property(x => x.EVE_CANDIDATURA_PRAZO).HasColumnType("date");
+
         builder.HasOne(x => x.Assinante)
             .WithMany()
             .HasForeignKey(x => x.EVE_ASSINANTE_ID)

@@ -1,0 +1,117 @@
+<section class="flex flex-col gap-3">
+    <div class="flex items-baseline gap-2 min-w-0">
+        <h2 class="text-xl font-bold text-accent">Candidaturas</h2>
+        <span *ngIf="eventoId && resumo && resumo.Aguardando > 0" class="text-sm text-secondary whitespace-nowrap">{{ resumo.Aguardando }} aguardando</span>
+    </div>
+
+    <div *ngIf="!eventoId" class="text-sm text-secondary p-3 rounded-lg border bg-gray-50">
+        Salve o evento para abrir candidaturas.
+    </div>
+
+    <ng-container *ngIf="eventoId">
+        <div *ngIf="carregando" class="flex items-center gap-2 text-sm text-secondary">
+            <mat-progress-spinner diameter="20" mode="indeterminate"></mat-progress-spinner>
+            <span>Carregando...</span>
+        </div>
+
+        <div *ngIf="erroCarga && !carregando" role="alert" class="flex flex-wrap items-center gap-3 text-sm text-secondary">
+            <span>Não foi possível carregar as candidaturas.</span>
+            <button mat-stroked-button type="button" (click)="carregar()">Tentar de novo</button>
+        </div>
+
+        <ng-container *ngIf="resumo && !carregando">
+            <p class="text-sm text-secondary m-0">Abra a vaga para a equipe se candidatar na aba Vagas. Quem você aprovar já entra na escala.</p>
+
+            <div *ngIf="bloqueiaAbrir" role="alert" class="flex items-start gap-2 rounded-md bg-amber-100 text-amber-900 p-3 text-sm">
+                <mat-icon class="icon-size-5 shrink-0" svgIcon="heroicons_outline:exclamation-triangle"></mat-icon>
+                <span>{{ cancelado ? 'Evento cancelado' : 'A partir do dia do evento' }}: não dá para abrir candidaturas.</span>
+            </div>
+
+            <form class="flex flex-col gap-3" [formGroup]="form" (ngSubmit)="salvar()" novalidate>
+                <mat-slide-toggle formControlName="aberta" [disabled]="salvando || (bloqueiaAbrir && !resumo.EVE_CANDIDATURA_ABERTA)">Aceitar candidaturas</mat-slide-toggle>
+
+                <ng-container *ngIf="aberta">
+                    <mat-radio-group formControlName="soGrupos" class="flex flex-col gap-1" aria-label="Quem pode se candidatar">
+                        <mat-radio-button [value]="false">Toda a equipe (fotógrafos)</mat-radio-button>
+                        <mat-radio-button [value]="true">Só grupos</mat-radio-button>
+                    </mat-radio-group>
+
+                    <div *ngIf="soGrupos" class="flex flex-col sm:flex-row sm:items-start gap-2">
+                        <mat-form-field appearance="fill" floatLabel="always" class="fuse-mat-rounded fuse-mat-dense w-full sm:flex-1">
+                            <mat-label>Grupos</mat-label>
+                            <mat-select formControlName="grupoIds" multiple placeholder="Escolha ao menos um grupo">
+                                <mat-option *ngFor="let g of grupos" [value]="g.Id">{{ g.Nome }}</mat-option>
+                            </mat-select>
+                            <mat-hint *ngIf="!grupos.length">Nenhum grupo cadastrado. Crie um ao lado.</mat-hint>
+                        </mat-form-field>
+                        <button mat-stroked-button type="button" class="shrink-0 sm:mt-1" [disabled]="salvando" (click)="novoGrupo()">
+                            <mat-icon svgIcon="heroicons_outline:plus"></mat-icon>
+                            <span class="ml-2">Novo grupo</span>
+                        </button>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-1">
+                        <mat-form-field appearance="fill" floatLabel="always" class="fuse-mat-rounded fuse-mat-dense w-full">
+                            <mat-label>Prazo para se candidatar (opcional)</mat-label>
+                            <input matInput [matDatepicker]="pickerPrazo" [min]="prazoMin" [max]="prazoMax" formControlName="prazo" placeholder="dd/mm/aaaa" autocomplete="off">
+                            <mat-datepicker-toggle matIconSuffix [for]="pickerPrazo"></mat-datepicker-toggle>
+                            <mat-datepicker #pickerPrazo></mat-datepicker>
+                        </mat-form-field>
+                        <mat-form-field appearance="fill" floatLabel="always" class="fuse-mat-rounded fuse-mat-dense w-full">
+                            <mat-label>Vagas (opcional)</mat-label>
+                            <input matInput type="number" min="1" max="99" formControlName="vagas" autocomplete="off">
+                            <mat-hint>Só informativo: a vaga não fecha sozinha.</mat-hint>
+                            <mat-error>Entre 1 e 99.</mat-error>
+                        </mat-form-field>
+                    </div>
+                </ng-container>
+
+                <div>
+                    <button mat-flat-button color="primary" type="submit" [disabled]="salvando || !form.dirty">
+                        <mat-progress-spinner *ngIf="salvando" diameter="20" mode="indeterminate"></mat-progress-spinner>
+                        <span *ngIf="!salvando">Salvar candidaturas</span>
+                    </button>
+                </div>
+            </form>
+
+            <!-- Candidatos -->
+            <div class="flex flex-col gap-2 pt-2">
+                <h3 class="text-base font-semibold m-0">Candidatos</h3>
+                <div *ngIf="candidatos.length === 0" class="text-sm text-secondary p-3 rounded-lg border bg-gray-50">Ninguém se candidatou ainda.</div>
+
+                <div *ngFor="let c of candidatos; trackBy: trackCandidato" class="flex flex-col gap-2 p-3 rounded-lg border">
+                    <div class="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4">
+                        <div class="flex flex-col min-w-0 sm:flex-1">
+                            <div class="flex flex-wrap items-center gap-2 min-w-0">
+                                <span class="truncate font-medium">{{ c.MEM_NOME }}<span *ngIf="!c.MEM_ATIVO" class="text-secondary font-normal"> (inativo)</span></span>
+                                <span class="leading-none rounded-full px-2.5 py-1 text-xs font-semibold" [ngClass]="statusCor[c.ECA_STATUS]">{{ statusRotulo[c.ECA_STATUS] }}</span>
+                            </div>
+                            <div class="truncate text-xs text-secondary">
+                                {{ funcaoRotulo[c.MEM_FUNCAO] }}<span *ngIf="c.MEM_INSTAGRAM"> · &#64;{{ c.MEM_INSTAGRAM }}</span>
+                            </div>
+                        </div>
+
+                        <div class="flex flex-wrap items-center gap-2">
+                            <button *ngIf="c.ECA_STATUS !== aprovada" mat-flat-button color="primary" type="button" [disabled]="agindo(c) || !c.MEM_ATIVO || c.Escalado" (click)="aprovar(c)">
+                                <mat-icon svgIcon="heroicons_outline:check"></mat-icon>
+                                <span class="ml-2">Aprovar e escalar</span>
+                            </button>
+                            <button *ngIf="c.ECA_STATUS === aguardando" mat-stroked-button color="warn" type="button" [disabled]="agindo(c)" (click)="recusar(c)">Recusar</button>
+                            <span *ngIf="c.ECA_STATUS === aprovada" class="text-sm text-secondary">Na escala. Para recusar, tire da Equipe antes.</span>
+                        </div>
+                    </div>
+
+                    <!-- Conflito: mesma pessoa em outro evento no mesmo dia e hora (não bloqueia) -->
+                    <div *ngIf="c.ECA_STATUS !== aprovada && c.OutrosEventos?.length" role="alert"
+                        class="flex items-start gap-2 p-2 rounded-lg border border-amber-300 bg-amber-50 text-amber-900 text-sm">
+                        <mat-icon class="icon-size-5 shrink-0 text-amber-600" svgIcon="heroicons_outline:exclamation-triangle"></mat-icon>
+                        <div class="min-w-0">
+                            <span>{{ textoOutrosEventos(c.OutrosEventos) }}.</span>
+                            <a class="underline ml-1" [routerLink]="destinoDia.comandos" [queryParams]="destinoDia.queryParams">Ver o dia</a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </ng-container>
+    </ng-container>
+</section>

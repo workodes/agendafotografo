@@ -10,6 +10,7 @@ using AgendaFotografo.Domain.Interfaces;
 using AgendaFotografo.Infra.Data.Context;
 using AgendaFotografo.Infra.Data.Interceptors;
 using AgendaFotografo.Infra.Data.Repository;
+using AgendaFotografo.WebApi.Services.Candidaturas;
 using AgendaFotografo.WebApi.Services.Assinantes;
 using AgendaFotografo.WebApi.Services.Avisos;
 using AgendaFotografo.WebApi.Services.Chat;
@@ -194,6 +195,7 @@ public static class Setup
         services.AddScoped<AssinanteCadastro>();
         services.AddScoped<TipoEventoPadrao>();
         services.AddScoped<EscalaConsultas>();
+        services.AddScoped<VagaConsultas>();
         services.AddScoped<PendenciaConsultas>();
         services.AddScoped<AgendaConsulta>();
         services.AddScoped<AvisoConsultas>();

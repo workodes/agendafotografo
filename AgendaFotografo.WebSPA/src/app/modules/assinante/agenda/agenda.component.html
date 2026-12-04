@@ -7,8 +7,7 @@
         <div class="flex items-center justify-between gap-2">
             <span class="font-bold whitespace-nowrap" [class.text-secondary]="!e.EVE_HORA" [class.line-through]="e.EVE_STATUS === cancelado">{{ formatarHora(e.EVE_HORA) }}</span>
             <span class="flex items-center gap-1 shrink-0">
-                <span class="leading-none rounded-full px-3 py-1.5 text-xs font-semibold inline-flex items-center shrink-0"
-                    [ngClass]="statusCor[e.EVE_STATUS]">{{ rotuloStatus(e.EVE_STATUS) }}</span>
+                <app-evento-status-chip [eventoId]="e.Id" [status]="e.EVE_STATUS"></app-evento-status-chip>
                 <button *ngIf="linkLiberado" mat-icon-button type="button" class="!w-8 !h-8 max-sm:!w-10 max-sm:!h-10 max-sm:-my-1 !p-0 !leading-none shrink-0" aria-label="Copiar link do evento" title="Copiar link do evento"
                 (click)="copiarLink(e, $event)" (keydown.enter)="$event.stopPropagation()">
                     <mat-icon class="icon-size-5" svgIcon="heroicons_outline:link"></mat-icon>
@@ -167,8 +166,7 @@
                                     <td class="px-3 py-2"><div class="truncate" [attr.title]="localCidade(e)">{{ localCidade(e) }}</div></td>
                                     <td class="px-3 py-2 text-xs text-secondary"><div class="truncate" [attr.title]="equipe(e)">{{ equipe(e) }}</div></td>
                                     <td class="px-3 py-2">
-                                        <span class="leading-none rounded-full px-3 py-1.5 text-xs font-semibold inline-flex items-center"
-                                            [ngClass]="statusCor[e.EVE_STATUS]">{{ rotuloStatus(e.EVE_STATUS) }}</span>
+                                        <app-evento-status-chip [eventoId]="e.Id" [status]="e.EVE_STATUS"></app-evento-status-chip>
                                     </td>
                                     <td class="px-1 py-2 text-center">
                                         <button *ngIf="linkLiberado" mat-icon-button type="button" class="!w-8 !h-8 max-sm:!w-10 max-sm:!h-10 max-sm:-my-1 !p-0 !leading-none shrink-0" aria-label="Copiar link do evento" title="Copiar link do evento"

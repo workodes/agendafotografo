@@ -6,12 +6,16 @@ import { EventoFiltro } from 'app/models/DTOs/filters/EventoFiltro';
 import { PendenciasContagem } from 'app/models/DTOs/responses/PendenciasContagem';
 import { PendenciaFiltro } from 'app/models/DTOs/filters/PendenciaFiltro';
 import { EventoPendenciaModel, EventoPendenciaStatusModel } from 'app/models/DTOs/requests/EventoPendenciaModel';
+import { EventoStatusModel } from 'app/models/DTOs/requests/EventoStatusModel';
 import { EventoAplicarChecklistResponse } from 'app/models/DTOs/responses/EventoAplicarChecklistResponse';
 import { EventoPendenciaItem } from 'app/models/DTOs/responses/EventoPendenciaItem';
 import { EventoMembroModel, EventoMembroPosicaoModel } from 'app/models/DTOs/requests/EventoMembroModel';
 import { DiaResponse } from 'app/models/DTOs/responses/DiaResponse';
 import { EventoLinkModel } from 'app/models/DTOs/requests/EventoLinkModel';
 import { EventoArquivoItem } from 'app/models/DTOs/responses/EventoArquivoItem';
+import { EventoCandidatoAprovarModel, EventoCandidaturaModel } from 'app/models/DTOs/requests/EventoCandidaturaModel';
+import { EventoCandidaturaItem } from 'app/models/DTOs/responses/EventoCandidaturaItem';
+import { EventoCandidatoItem } from 'app/models/DTOs/responses/EventoCandidatoItem';
 import { EventoLinkItem } from 'app/models/DTOs/responses/EventoLinkItem';
 import { EventoListItem } from 'app/models/DTOs/responses/EventoListItem';
 import { EventoMembroItem, OpcaoEscalaItem } from 'app/models/DTOs/responses/EventoMembroItem';
@@ -167,6 +171,11 @@ export class EventoService {
         return this._httpClient.put<EventoPendenciaItem>(environment.Evento.atualizarPendencia, model, { headers: this._headers });
     }
 
+    // Troca só o status do evento (menu do chip de status da Agenda e da Visão do dia). Devolve o EventoModel salvo.
+    AtualizarStatus(id: string, model: EventoStatusModel): Observable<Evento> {
+        return this._httpClient.put<Evento>(environment.Evento.atualizarStatus, model, { headers: this._headers, params: new HttpParams().set('id', id) });
+    }
+
     // Troca só o status (menu do chip).
     AtualizarStatusPendencia(id: string, model: EventoPendenciaStatusModel): Observable<EventoPendenciaItem> {
         return this._httpClient.put<EventoPendenciaItem>(environment.Evento.atualizarStatusPendencia, model, { headers: this._headers, params: new HttpParams().set('id', id) });
@@ -225,5 +234,28 @@ export class EventoService {
 
     NotificarAlteracao(): void {
         this._alterado.next();
+    }
+
+    // ---- Candidaturas (plano 25, módulo Candidaturas) ----
+
+    Candidatura(eventoId: string): Observable<EventoCandidaturaItem> {
+        return this._httpClient.get<EventoCandidaturaItem>(environment.Evento.candidatura, { params: new HttpParams().set('id', eventoId) });
+    }
+
+    AtualizarCandidatura(eventoId: string, model: EventoCandidaturaModel): Observable<EventoCandidaturaItem> {
+        return this._httpClient.put<EventoCandidaturaItem>(environment.Evento.atualizarCandidatura, model, { headers: this._headers, params: new HttpParams().set('id', eventoId) });
+    }
+
+    Candidatos(eventoId: string): Observable<EventoCandidatoItem[]> {
+        return this._httpClient.get<EventoCandidatoItem[]>(environment.Evento.candidatos, { params: new HttpParams().set('id', eventoId) });
+    }
+
+    // id = Id da candidatura. Aprova e escala na mesma operação.
+    AprovarCandidato(id: string, model: EventoCandidatoAprovarModel = {}): Observable<EventoCandidatoItem> {
+        return this._httpClient.post<EventoCandidatoItem>(environment.Evento.aprovarCandidato, model, { headers: this._headers, params: new HttpParams().set('id', id) });
+    }
+
+    RecusarCandidato(id: string): Observable<EventoCandidatoItem> {
+        return this._httpClient.post<EventoCandidatoItem>(environment.Evento.recusarCandidato, null, { params: new HttpParams().set('id', id) });
     }
 }

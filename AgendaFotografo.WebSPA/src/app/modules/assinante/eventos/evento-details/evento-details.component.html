@@ -94,6 +94,8 @@
                                         <mat-icon *ngIf="!cancelado && contagem.abertas === 0" class="icon-size-3 !h-3 !w-3" svgIcon="heroicons_solid:check"></mat-icon>
                                         {{ contagem.feitas }}/{{ contagem.total }}
                                     </span>
+                                    <span *ngIf="sec.id === 'sec-candidaturas' && aguardandoCandidaturas > 0" class="rounded-full bg-primary-100 px-2 py-0.5 text-xs font-semibold leading-none text-primary-800"
+                                        [attr.title]="aguardandoCandidaturas + ' aguardando resposta'">{{ aguardandoCandidaturas }} aguardando</span>
                                     <span *ngIf="sec.id === 'sec-link' && seloLink" class="rounded-full px-2 py-0.5 text-xs font-semibold leading-none"
                                         [ngClass]="seloLink === 'Ativo' ? 'bg-green-100 text-green-800' : 'bg-gray-200 text-gray-600'">{{ seloLink }}</span>
                                 </ng-container>
@@ -253,7 +255,7 @@
                             </div>
                         </div>
 
-                        <!-- Conflito: mesmo membro em outro evento no dia (não bloqueia) -->
+                        <!-- Conflito: mesmo membro em outro evento no mesmo dia e hora (não bloqueia) -->
                         <div *ngIf="m.OutrosEventos?.length" role="alert"
                             class="flex items-start gap-2 p-2 rounded-lg border border-amber-300 bg-amber-50 text-amber-900 text-sm">
                             <mat-icon class="icon-size-5 shrink-0 text-amber-600" svgIcon="heroicons_outline:exclamation-triangle"></mat-icon>
@@ -265,6 +267,12 @@
                     </div>
                 </ng-container>
             </section>
+
+            <!-- Candidaturas (plano 25, módulo Candidaturas; fora do <form>) -->
+            <div *ngIf="candidaturasLiberado" id="sec-candidaturas" class="scroll-mt-4 min-w-0">
+                <app-evento-candidaturas [eventoId]="evento?.Id" [data]="evento?.EVE_DATA" [cancelado]="cancelado"
+                    (candidaturaChange)="aoMudarCandidatura($event)" (equipeAlterada)="aoAprovarCandidato()"></app-evento-candidaturas>
+            </div>
 
             <!-- Pendências (fora do <form>) -->
             <section id="sec-pendencias" class="flex flex-col gap-3 scroll-mt-4">

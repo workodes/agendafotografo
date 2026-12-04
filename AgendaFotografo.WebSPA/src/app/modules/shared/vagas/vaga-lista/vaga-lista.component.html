@@ -1,0 +1,178 @@
+<!-- Estado vazio -->
+<ng-template #vazio>
+    <div class="flex flex-col items-center gap-3 py-8 text-center min-w-0">
+        <mat-icon class="icon-size-10 text-secondary" svgIcon="heroicons_outline:hand-raised"></mat-icon>
+        <div class="text-lg text-secondary">{{ semVagas ? 'Nenhuma vaga aberta no momento.' : mensagemVazia }}</div>
+        <p *ngIf="semVagas" class="max-w-md text-secondary break-words m-0">Quando um coordenador abrir candidaturas para um evento da equipe dele, a vaga aparece aqui. Para isso, ele precisa ter gravado o seu CPF ou CNPJ na Equipe do quemclica, o mesmo documento da sua conta.</p>
+    </div>
+</ng-template>
+
+<!-- Item compacto (Lista e painel do dia): hora, situação, nome, local · cidade, equipe, prazo e botões -->
+<ng-template #itemVaga let-v>
+    <div role="link" tabindex="0"
+        class="flex flex-col gap-1 p-3 rounded-lg border border-l-4 bg-white cursor-pointer hover:shadow-md transition-shadow min-w-0"
+        [ngClass]="v.Escalado || v.MinhaCandidatura === 2 ? 'border-l-green-500' : (v.MinhaCandidatura === 1 ? 'border-l-amber-500' : (v.MinhaCandidatura === 3 ? 'border-l-gray-400' : 'border-l-primary-500'))"
+        (click)="abrir(v, $event)" (keydown.enter)="abrir(v)">
+        <div class="flex items-center justify-between gap-2">
+            <span class="font-bold whitespace-nowrap" [class.text-secondary]="!v.EVE_HORA">{{ formatarHora(v.EVE_HORA) }}</span>
+            <span *ngIf="v.Escalado" class="leading-none rounded-full px-3 py-1.5 text-xs font-semibold inline-flex items-center shrink-0 bg-green-100 text-green-800">Escalado</span>
+            <span *ngIf="!v.Escalado && v.MinhaCandidatura" class="leading-none rounded-full px-3 py-1.5 text-xs font-semibold inline-flex items-center shrink-0"
+                [ngClass]="cor[v.MinhaCandidatura]">{{ rotulo[v.MinhaCandidatura] }}</span>
+        </div>
+        <div class="font-semibold break-words">{{ v.EVE_NOME }}</div>
+        <div *ngIf="localCidade(v)" class="text-sm text-secondary break-words">{{ localCidade(v) }}</div>
+        <div class="flex items-start gap-1.5 text-xs text-secondary break-words">
+            <mat-icon class="icon-size-4 shrink-0 text-current" svgIcon="heroicons_outline:user-group"></mat-icon>
+            <span>Equipe de {{ v.CoordenadorNome }}<span *ngIf="prazo(v)"> · até {{ prazo(v) }}</span><span *ngIf="v.EVE_CANDIDATURA_VAGAS"> · {{ v.EVE_CANDIDATURA_VAGAS }} {{ v.EVE_CANDIDATURA_VAGAS === 1 ? 'vaga' : 'vagas' }}</span></span>
+        </div>
+        <div *ngIf="(!v.Escalado && (!v.MinhaCandidatura || v.MinhaCandidatura === aguardando)) || v.Escalado" class="flex flex-wrap gap-2 pt-1">
+            <button *ngIf="!v.Escalado && !v.MinhaCandidatura" mat-flat-button color="primary" type="button" class="!min-h-8 !h-8 !px-3 text-sm" [disabled]="ocupada(v)" (click)="candidatar(v, $event)">
+                <mat-icon class="icon-size-4" svgIcon="heroicons_outline:hand-raised"></mat-icon>
+                <span class="ml-1">Tenho disponibilidade</span>
+            </button>
+            <button *ngIf="!v.Escalado && v.MinhaCandidatura === aguardando" mat-stroked-button type="button" class="!min-h-8 !h-8 !px-3 text-sm" [disabled]="ocupada(v)" (click)="desistir(v, $event)">Desistir</button>
+            <button *ngIf="v.Escalado" mat-stroked-button type="button" class="!min-h-8 !h-8 !px-3 text-sm" (click)="abrir(v, $event)">Ver a escala</button>
+        </div>
+    </div>
+</ng-template>
+
+<div class="absolute inset-0 flex flex-col min-w-0 overflow-hidden bg-white">
+    <!-- Cabeçalho: título, navegação do mês e visão. Abaixo de sm empilha. -->
+    <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 px-4 sm:px-6 md:px-8 py-3 sm:py-4 border-b shrink-0">
+        <div class="flex flex-col min-w-0">
+            <div class="text-2xl sm:text-3xl font-extrabold tracking-tight leading-tight text-accent-900">Vagas</div>
+            <p class="m-0 mt-1 text-sm text-secondary">Marque "Tenho disponibilidade" e aguarde o coordenador.</p>
+        </div>
+
+        <div class="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-3">
+            <div class="flex items-center gap-1">
+                <button type="button" class="mr-2 rounded px-1 text-base font-semibold text-primary hover:underline disabled:cursor-default disabled:text-secondary disabled:no-underline"
+                    [disabled]="ehMesAtual" (click)="irParaHoje()">Hoje</button>
+                <button mat-icon-button type="button" aria-label="Mês anterior" title="Mês anterior" (click)="irMesAnterior()">
+                    <mat-icon svgIcon="heroicons_outline:chevron-left"></mat-icon>
+                </button>
+                <span class="min-w-[9.5rem] text-center text-lg font-semibold leading-tight" aria-live="polite">{{ nomeMes }}</span>
+                <button mat-icon-button type="button" aria-label="Próximo mês" title="Próximo mês" (click)="irMesSeguinte()">
+                    <mat-icon svgIcon="heroicons_outline:chevron-right"></mat-icon>
+                </button>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between sm:justify-start gap-2">
+                <mat-button-toggle-group class="shrink-0" [value]="visao" (change)="mudarVisao($event.value)" aria-label="Visão das vagas" hideSingleSelectionIndicator>
+                    <mat-button-toggle value="lista">Lista</mat-button-toggle>
+                    <mat-button-toggle value="calendario">Calendário</mat-button-toggle>
+                </mat-button-toggle-group>
+            </div>
+        </div>
+    </div>
+
+    <!-- Filtros: quais vagas e, com mais de uma equipe, a equipe -->
+    <div *ngIf="!erroCarga && !semVagas" class="flex flex-col sm:flex-row sm:items-center gap-2 px-4 sm:px-6 md:px-8 py-2 border-b shrink-0">
+        <mat-button-toggle-group [value]="quais" (change)="mudarQuais($event.value)" aria-label="Quais vagas mostrar" hideSingleSelectionIndicator>
+            <mat-button-toggle value="todas">Todas</mat-button-toggle>
+            <mat-button-toggle value="minhas">Minhas candidaturas</mat-button-toggle>
+        </mat-button-toggle-group>
+        <mat-form-field *ngIf="equipes.length > 1" appearance="fill" class="fuse-mat-rounded fuse-mat-dense sm:w-64" subscriptSizing="dynamic">
+            <mat-label>Equipe</mat-label>
+            <mat-select [value]="equipe" (selectionChange)="mudarEquipe($event.value)">
+                <mat-option value="">Todas as equipes</mat-option>
+                <mat-option *ngFor="let e of equipes" [value]="e">Equipe de {{ e }}</mat-option>
+            </mat-select>
+        </mat-form-field>
+    </div>
+
+    <div #rolagem class="flex-auto min-h-0 overflow-y-auto overflow-x-hidden" [attr.aria-busy]="loading">
+        <div *ngIf="loading" class="flex items-center justify-center py-12">
+            <mat-progress-spinner diameter="32" mode="indeterminate"></mat-progress-spinner>
+        </div>
+
+        <div *ngIf="erroCarga && !loading" role="alert" class="flex flex-col items-center gap-3 px-4 py-8 text-center">
+            <mat-icon class="icon-size-10 text-secondary" svgIcon="heroicons_outline:exclamation-triangle"></mat-icon>
+            <div class="text-lg text-secondary">Não foi possível carregar as vagas.</div>
+            <button mat-stroked-button type="button" (click)="carregar()">Tentar de novo</button>
+        </div>
+
+        <!-- ===== Lista: dias do mês com vagas ===== -->
+        <div *ngIf="!loading && visao === 'lista' && !erroCarga" class="flex flex-col gap-5 w-full px-4 sm:px-6 md:px-8 py-4">
+            <ng-container *ngIf="grupos.length === 0">
+                <ng-container *ngTemplateOutlet="vazio"></ng-container>
+            </ng-container>
+
+            <section *ngFor="let g of grupos; trackBy: trackGrupo" [id]="'dia-' + g.data" class="flex flex-col gap-2 min-w-0">
+                <div class="flex items-center gap-2 min-w-0">
+                    <h2 class="text-lg font-bold">{{ g.titulo }}</h2>
+                    <span *ngIf="g.data === hoje" class="leading-none rounded-full px-2 py-1 text-xs font-semibold bg-primary-100 text-primary-800">Hoje</span>
+                </div>
+                <div class="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+                    <ng-container *ngFor="let v of g.itens; trackBy: trackVaga">
+                        <ng-container *ngTemplateOutlet="itemVaga; context: { $implicit: v }"></ng-container>
+                    </ng-container>
+                </div>
+            </section>
+        </div>
+
+        <!-- ===== Calendário: grade de 6 semanas e painel do dia ===== -->
+        <div *ngIf="!loading && visao === 'calendario' && !erroCarga" class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_360px] gap-4 w-full px-2 sm:px-6 md:px-8 py-4">
+            <div class="min-w-0">
+                <div class="grid grid-cols-7 text-center text-xs font-semibold uppercase tracking-wide text-secondary pb-1">
+                    <div *ngFor="let d of cabecalho">{{ d }}</div>
+                </div>
+
+                <div class="grid grid-cols-7 gap-px bg-gray-200 border border-gray-200 rounded-lg overflow-hidden">
+                    <div *ngFor="let c of celulas; trackBy: trackCelula" role="button" tabindex="0"
+                        class="flex flex-col items-center md:items-stretch gap-1 min-w-0 overflow-hidden cursor-pointer p-1 md:p-1.5 min-h-[56px] md:min-h-[104px] hover:bg-gray-100 focus-visible:outline focus-visible:outline-2"
+                        [ngClass]="c.dia.data === dia ? 'bg-primary-100' : (c.dia.fimDeSemana ? 'bg-gray-50' : 'bg-white')"
+                        [class.opacity-50]="c.dia.foraDoMes"
+                        [attr.aria-label]="c.rotulo" [attr.aria-pressed]="c.dia.data === dia"
+                        (click)="selecionarDia(c)" (keydown.enter)="selecionarDia(c)" (keydown.space)="selecionarDia(c); $event.preventDefault()">
+                        <span class="inline-flex items-center justify-center h-6 min-w-[24px] px-1 rounded-full text-sm font-medium"
+                            [class.ring-2]="c.dia.data === hoje" [class.ring-primary]="c.dia.data === hoje" [class.font-bold]="c.dia.data === hoje">{{ c.dia.numero }}</span>
+
+                        <!-- Celular: até 3 marcadores na cor da candidatura e "+" quando há mais -->
+                        <div *ngIf="c.itens.length" class="flex md:hidden flex-wrap items-center justify-center gap-0.5">
+                            <span *ngFor="let v of c.itens.slice(0, 3)" class="h-2 w-2 rounded-full" [ngClass]="ponto(v)"></span>
+                            <span *ngIf="c.itens.length > 3" class="text-[10px] leading-none font-bold text-secondary">+</span>
+                        </div>
+
+                        <!-- md+: até 3 vagas (hora e nome) e "+N" -->
+                        <div *ngIf="c.itens.length" class="hidden md:flex flex-col gap-0.5 min-w-0">
+                            <div *ngFor="let v of c.itens.slice(0, 3)" role="link" tabindex="0"
+                                class="truncate rounded px-1 text-[11px] leading-5 hover:brightness-95"
+                                [ngClass]="pilula(v)" [attr.title]="v.EVE_NOME"
+                                (click)="abrir(v, $event)" (keydown.enter)="abrir(v); $event.stopPropagation()">
+                                <span class="font-semibold">{{ v.EVE_HORA ? formatarHora(v.EVE_HORA) : '--:--' }}</span> {{ v.EVE_NOME }}
+                            </div>
+                            <div *ngIf="c.itens.length > 3" class="text-[11px] font-semibold text-secondary px-1">+{{ c.itens.length - 3 }}</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Legenda das cores -->
+                <ul class="flex flex-wrap gap-x-4 gap-y-1 list-none p-0 m-0 pt-2 text-xs text-secondary">
+                    <li class="inline-flex items-center gap-1.5"><span class="h-2 w-2 rounded-full bg-primary-500"></span>Sem candidatura</li>
+                    <li class="inline-flex items-center gap-1.5"><span class="h-2 w-2 rounded-full bg-amber-500"></span>Aguardando</li>
+                    <li class="inline-flex items-center gap-1.5"><span class="h-2 w-2 rounded-full bg-green-500"></span>Aprovado</li>
+                    <li class="inline-flex items-center gap-1.5"><span class="h-2 w-2 rounded-full bg-gray-400"></span>Não selecionado</li>
+                </ul>
+            </div>
+
+            <!-- Painel do dia: ao lado a partir de lg, abaixo da grade nas outras larguras -->
+            <aside class="flex flex-col gap-3 min-w-0 px-2 sm:px-0">
+                <ng-container *ngIf="dia; else semDia">
+                    <h2 class="text-lg font-bold">{{ tituloDia }}</h2>
+                    <div *ngIf="itensDoDiaSelecionado.length === 0" class="text-sm text-secondary">Nenhuma vaga neste dia</div>
+                    <ng-container *ngFor="let v of itensDoDiaSelecionado; trackBy: trackVaga">
+                        <ng-container *ngTemplateOutlet="itemVaga; context: { $implicit: v }"></ng-container>
+                    </ng-container>
+                </ng-container>
+                <ng-template #semDia>
+                    <div class="text-sm text-secondary">Toque num dia para ver as vagas</div>
+                </ng-template>
+            </aside>
+        </div>
+
+        <div *ngIf="!loading && visao === 'calendario' && !erroCarga && grupos.length === 0" class="px-4 sm:px-6 md:px-8 pb-4">
+            <ng-container *ngTemplateOutlet="vazio"></ng-container>
+        </div>
+    </div>
+</div>

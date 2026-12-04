@@ -88,6 +88,18 @@ namespace AgendaFotografo.Infra.Data.Migrations
                     b.Property<Guid>("EVE_ASSINANTE_ID")
                         .HasColumnType("char(36)");
 
+                    b.Property<bool>("EVE_CANDIDATURA_ABERTA")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<DateOnly?>("EVE_CANDIDATURA_PRAZO")
+                        .HasColumnType("date");
+
+                    b.Property<bool>("EVE_CANDIDATURA_SO_GRUPOS")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<int?>("EVE_CANDIDATURA_VAGAS")
+                        .HasColumnType("int");
+
                     b.Property<string>("EVE_CHEGADA_LINK")
                         .HasMaxLength(500)
                         .HasColumnType("varchar(500)");
@@ -223,6 +235,75 @@ namespace AgendaFotografo.Infra.Data.Migrations
                         .IsUnique();
 
                     b.ToTable("EVENTOARQUIVOS", (string)null);
+                });
+
+            modelBuilder.Entity("AgendaFotografo.Domain.Entities.EventoCandidatura", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime");
+
+                    b.Property<Guid>("ECA_ASSINANTE_ID")
+                        .HasColumnType("char(36)");
+
+                    b.Property<Guid>("ECA_EVENTO_ID")
+                        .HasColumnType("char(36)");
+
+                    b.Property<Guid>("ECA_MEMBRO_ID")
+                        .HasColumnType("char(36)");
+
+                    b.Property<int>("ECA_STATUS")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ECA_MEMBRO_ID");
+
+                    b.HasIndex("ECA_ASSINANTE_ID", "ECA_STATUS");
+
+                    b.HasIndex("ECA_EVENTO_ID", "ECA_MEMBRO_ID")
+                        .IsUnique();
+
+                    b.ToTable("EVENTOCANDIDATURAS", (string)null);
+                });
+
+            modelBuilder.Entity("AgendaFotografo.Domain.Entities.EventoGrupo", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime");
+
+                    b.Property<Guid>("EXG_ASSINANTE_ID")
+                        .HasColumnType("char(36)");
+
+                    b.Property<Guid>("EXG_EVENTO_ID")
+                        .HasColumnType("char(36)");
+
+                    b.Property<Guid>("EXG_GRUPO_ID")
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EXG_ASSINANTE_ID");
+
+                    b.HasIndex("EXG_GRUPO_ID");
+
+                    b.HasIndex("EXG_EVENTO_ID", "EXG_GRUPO_ID")
+                        .IsUnique();
+
+                    b.ToTable("EVENTOXGRUPO", (string)null);
                 });
 
             modelBuilder.Entity("AgendaFotografo.Domain.Entities.EventoLink", b =>
@@ -468,6 +549,70 @@ namespace AgendaFotografo.Infra.Data.Migrations
                     b.HasIndex("GAF_ASSINANTE_ID", "GAF_ATIVO");
 
                     b.ToTable("GASTOSFIXOS", (string)null);
+                });
+
+            modelBuilder.Entity("AgendaFotografo.Domain.Entities.Grupo", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime");
+
+                    b.Property<Guid>("GRU_ASSINANTE_ID")
+                        .HasColumnType("char(36)");
+
+                    b.Property<bool>("GRU_ATIVO")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<string>("GRU_NOME")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("varchar(60)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GRU_ASSINANTE_ID", "GRU_NOME")
+                        .IsUnique();
+
+                    b.ToTable("GRUPOS", (string)null);
+                });
+
+            modelBuilder.Entity("AgendaFotografo.Domain.Entities.GrupoMembro", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime");
+
+                    b.Property<Guid>("GXM_ASSINANTE_ID")
+                        .HasColumnType("char(36)");
+
+                    b.Property<Guid>("GXM_GRUPO_ID")
+                        .HasColumnType("char(36)");
+
+                    b.Property<Guid>("GXM_MEMBRO_ID")
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GXM_MEMBRO_ID");
+
+                    b.HasIndex("GXM_ASSINANTE_ID", "GXM_MEMBRO_ID");
+
+                    b.HasIndex("GXM_GRUPO_ID", "GXM_MEMBRO_ID")
+                        .IsUnique();
+
+                    b.ToTable("GRUPOXMEMBRO", (string)null);
                 });
 
             modelBuilder.Entity("AgendaFotografo.Domain.Entities.Lancamento", b =>
@@ -1052,6 +1197,60 @@ namespace AgendaFotografo.Infra.Data.Migrations
                     b.Navigation("Evento");
                 });
 
+            modelBuilder.Entity("AgendaFotografo.Domain.Entities.EventoCandidatura", b =>
+                {
+                    b.HasOne("AgendaFotografo.Domain.Entities.Assinante", "Assinante")
+                        .WithMany()
+                        .HasForeignKey("ECA_ASSINANTE_ID")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("AgendaFotografo.Domain.Entities.Evento", "Evento")
+                        .WithMany()
+                        .HasForeignKey("ECA_EVENTO_ID")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("AgendaFotografo.Domain.Entities.Membro", "Membro")
+                        .WithMany()
+                        .HasForeignKey("ECA_MEMBRO_ID")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Assinante");
+
+                    b.Navigation("Evento");
+
+                    b.Navigation("Membro");
+                });
+
+            modelBuilder.Entity("AgendaFotografo.Domain.Entities.EventoGrupo", b =>
+                {
+                    b.HasOne("AgendaFotografo.Domain.Entities.Assinante", "Assinante")
+                        .WithMany()
+                        .HasForeignKey("EXG_ASSINANTE_ID")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("AgendaFotografo.Domain.Entities.Evento", "Evento")
+                        .WithMany()
+                        .HasForeignKey("EXG_EVENTO_ID")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("AgendaFotografo.Domain.Entities.Grupo", "Grupo")
+                        .WithMany()
+                        .HasForeignKey("EXG_GRUPO_ID")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Assinante");
+
+                    b.Navigation("Evento");
+
+                    b.Navigation("Grupo");
+                });
+
             modelBuilder.Entity("AgendaFotografo.Domain.Entities.EventoLink", b =>
                 {
                     b.HasOne("AgendaFotografo.Domain.Entities.Assinante", "Assinante")
@@ -1151,6 +1350,44 @@ namespace AgendaFotografo.Infra.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("Assinante");
+                });
+
+            modelBuilder.Entity("AgendaFotografo.Domain.Entities.Grupo", b =>
+                {
+                    b.HasOne("AgendaFotografo.Domain.Entities.Assinante", "Assinante")
+                        .WithMany()
+                        .HasForeignKey("GRU_ASSINANTE_ID")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Assinante");
+                });
+
+            modelBuilder.Entity("AgendaFotografo.Domain.Entities.GrupoMembro", b =>
+                {
+                    b.HasOne("AgendaFotografo.Domain.Entities.Assinante", "Assinante")
+                        .WithMany()
+                        .HasForeignKey("GXM_ASSINANTE_ID")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("AgendaFotografo.Domain.Entities.Grupo", "Grupo")
+                        .WithMany()
+                        .HasForeignKey("GXM_GRUPO_ID")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("AgendaFotografo.Domain.Entities.Membro", "Membro")
+                        .WithMany()
+                        .HasForeignKey("GXM_MEMBRO_ID")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Assinante");
+
+                    b.Navigation("Grupo");
+
+                    b.Navigation("Membro");
                 });
 
             modelBuilder.Entity("AgendaFotografo.Domain.Entities.Lancamento", b =>

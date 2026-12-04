@@ -19,7 +19,8 @@ public static class ModulosCatalogo
         [ModuloPlano.LinkPublico] = "Link do evento protegido por código, para a equipe ver os detalhes sem entrar no sistema.",
         [ModuloPlano.Avisos] = "Sino de avisos no cabeçalho: pendências vencidas, eventos próximos com problema e conflitos de escala.",
         [ModuloPlano.Assistente] = "Assistente com IA para lançar eventos por texto ou flyer e consultar a agenda.",
-        [ModuloPlano.Financeiro] = "Carteira do coordenador: receitas, despesas, gastos fixos e gráficos."
+        [ModuloPlano.Financeiro] = "Carteira do coordenador: receitas, despesas, gastos fixos e gráficos.",
+        [ModuloPlano.Candidaturas] = "Grupos da equipe e vagas nos eventos: os fotógrafos se candidatam e o coordenador aprova e escala."
     };
 
     /// <summary>Todos os módulos do enum, na ordem dos valores.</summary>

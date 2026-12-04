@@ -1,0 +1,104 @@
+<ng-template #tituloSecao let-icone="icone" let-titulo="titulo" let-cor="cor">
+    <div class="flex items-center gap-3 min-w-0">
+        <span class="flex items-center justify-center shrink-0 w-9 h-9 rounded-full" [ngClass]="cor">
+            <mat-icon class="icon-size-5 text-current" [svgIcon]="icone"></mat-icon>
+        </span>
+        <h2 class="text-lg font-bold m-0">{{ titulo }}</h2>
+    </div>
+</ng-template>
+
+<div class="absolute inset-0 overflow-y-auto overflow-x-hidden">
+    <div class="mx-auto w-full max-w-2xl flex flex-col gap-4 min-w-0 px-4 py-6">
+
+        <div *ngIf="estado === 'carregando'" class="flex flex-col items-center gap-4 py-16" aria-busy="true">
+            <mat-progress-spinner diameter="32" mode="indeterminate"></mat-progress-spinner>
+            <span class="text-secondary">Carregando...</span>
+        </div>
+
+        <!-- 404: vaga fechada, prazo vencido, evento cancelado ou sem vínculo -->
+        <div *ngIf="estado === 'naoEncontrado'" role="alert" class="flex flex-col items-center gap-3 py-12 text-center">
+            <mat-icon class="icon-size-10 text-secondary" svgIcon="heroicons_outline:hand-raised"></mat-icon>
+            <h1 class="text-xl font-bold m-0">Esta vaga não está mais disponível.</h1>
+            <button mat-flat-button color="primary" type="button" (click)="voltar()">Voltar para as vagas</button>
+        </div>
+
+        <div *ngIf="estado === 'erro'" role="alert" class="flex flex-col items-center gap-3 py-12 text-center">
+            <mat-icon class="icon-size-10 text-secondary" svgIcon="heroicons_outline:exclamation-triangle"></mat-icon>
+            <p class="text-secondary m-0">{{ mensagemErroPagina }}</p>
+            <div class="flex flex-wrap justify-center gap-2">
+                <button mat-flat-button color="primary" type="button" (click)="carregar()">Tentar de novo</button>
+                <button mat-stroked-button type="button" (click)="voltar()">Voltar para as vagas</button>
+            </div>
+        </div>
+
+        <ng-container *ngIf="estado === 'vaga' && vaga">
+            <div>
+                <button mat-button type="button" (click)="voltar()">
+                    <mat-icon svgIcon="heroicons_outline:arrow-left"></mat-icon>
+                    <span class="ml-2">Voltar para as vagas</span>
+                </button>
+            </div>
+
+            <!-- Cabeçalho -->
+            <header class="rounded-2xl overflow-hidden border bg-card">
+                <div class="bg-gradient-to-br from-[#7c2d12] to-[#431407] border-b-4 border-[#f97316] text-white px-5 pt-5 pb-6 flex flex-col gap-3">
+                    <div class="text-xs font-semibold uppercase tracking-widest text-[#fed7aa] break-words">Equipe de {{ vaga.CoordenadorNome }}</div>
+                    <h1 class="text-3xl leading-tight m-0 break-words text-white" style="color:#fff">{{ vaga.EVE_NOME }}</h1>
+                    <div class="flex flex-wrap gap-2">
+                        <span class="inline-flex items-center gap-1.5 rounded-full bg-white/20 px-3 py-1 text-sm font-medium">
+                            <mat-icon class="icon-size-4 text-white" svgIcon="heroicons_outline:calendar"></mat-icon>{{ tituloData }}
+                        </span>
+                        <span *ngIf="localCidade" class="inline-flex items-center gap-1.5 rounded-full bg-white/20 px-3 py-1 text-sm font-medium min-w-0 max-w-full">
+                            <mat-icon class="icon-size-4 text-white shrink-0" svgIcon="heroicons_outline:map-pin"></mat-icon><span class="truncate">{{ localCidade }}</span>
+                        </span>
+                        <span *ngIf="vaga.TipoEventoNome" class="inline-flex items-center gap-1.5 rounded-full bg-white/20 px-3 py-1 text-sm font-medium min-w-0 max-w-full">
+                            <mat-icon class="icon-size-4 text-white shrink-0" svgIcon="heroicons_outline:tag"></mat-icon><span class="truncate">{{ vaga.TipoEventoNome }}</span>
+                        </span>
+                    </div>
+                </div>
+            </header>
+
+            <!-- Candidatura -->
+            <section class="rounded-2xl border bg-card p-5 flex flex-col gap-3">
+                <ng-container *ngTemplateOutlet="tituloSecao; context: { icone: 'heroicons_outline:hand-raised', titulo: 'Candidatura', cor: 'bg-primary-100 text-primary-700' }"></ng-container>
+
+                <div class="flex flex-wrap items-center gap-2 text-sm">
+                    <span *ngIf="vaga.Escalado" class="leading-none rounded-full px-3 py-1.5 text-xs font-semibold bg-green-100 text-green-800">Escalado</span>
+                    <span *ngIf="!vaga.Escalado && vaga.MinhaCandidatura" class="leading-none rounded-full px-3 py-1.5 text-xs font-semibold"
+                        [ngClass]="cor[vaga.MinhaCandidatura]">{{ rotulo[vaga.MinhaCandidatura] }}</span>
+                    <span *ngIf="prazo" class="inline-flex items-center gap-1.5 text-secondary"><mat-icon class="icon-size-4 text-current" svgIcon="heroicons_outline:clock"></mat-icon>Candidaturas até {{ prazo }}</span>
+                    <span *ngIf="vaga.EVE_CANDIDATURA_VAGAS" class="inline-flex items-center gap-1.5 text-secondary"><mat-icon class="icon-size-4 text-current" svgIcon="heroicons_outline:users"></mat-icon>{{ vaga.EVE_CANDIDATURA_VAGAS }} {{ vaga.EVE_CANDIDATURA_VAGAS === 1 ? 'vaga' : 'vagas' }}</span>
+                </div>
+
+                <p *ngIf="!vaga.Escalado && !vaga.MinhaCandidatura" class="m-0 text-secondary">Se você puder cobrir este evento, avise o coordenador. Ele decide quem entra na escala.</p>
+
+                <div class="flex flex-wrap gap-2">
+                    <button *ngIf="!vaga.Escalado && !vaga.MinhaCandidatura" mat-flat-button color="primary" type="button" [disabled]="ocupado" (click)="candidatar()">
+                        <mat-icon svgIcon="heroicons_outline:hand-raised"></mat-icon>
+                        <span class="ml-2">Tenho disponibilidade</span>
+                    </button>
+                    <button *ngIf="!vaga.Escalado && vaga.MinhaCandidatura === aguardando" mat-stroked-button type="button" [disabled]="ocupado" (click)="desistir()">Desistir</button>
+                    <button *ngIf="vaga.Escalado" mat-flat-button color="primary" type="button" (click)="verEscala()">
+                        <mat-icon svgIcon="heroicons_outline:calendar-days"></mat-icon>
+                        <span class="ml-2">Ver a escala</span>
+                    </button>
+                </div>
+            </section>
+
+            <!-- Flyer: imagem por blob autenticado; tocar abre em nova guia -->
+            <section *ngIf="vaga.TemFlyer && !flyerFalhou" class="rounded-2xl border bg-card p-5 flex flex-col gap-3 min-w-0">
+                <ng-container *ngTemplateOutlet="tituloSecao; context: { icone: 'heroicons_outline:photo', titulo: 'Flyer', cor: 'bg-primary-100 text-primary-700' }"></ng-container>
+                <div *ngIf="!flyerUrl" class="flex justify-center py-8"><mat-progress-spinner diameter="24" mode="indeterminate"></mat-progress-spinner></div>
+                <a *ngIf="flyerUrl" [href]="flyerUrl" target="_blank" rel="noopener noreferrer" class="block" aria-label="Abrir o flyer em nova guia">
+                    <img [src]="flyerUrl" alt="Flyer do evento" class="w-full h-auto rounded-xl">
+                </a>
+            </section>
+
+            <!-- Informações da prova -->
+            <section *ngIf="vaga.EVE_INFORMACOES" class="rounded-2xl border bg-card p-5 flex flex-col gap-3">
+                <ng-container *ngTemplateOutlet="tituloSecao; context: { icone: 'heroicons_outline:information-circle', titulo: 'Informações da prova', cor: 'bg-blue-100 text-blue-700' }"></ng-container>
+                <div class="whitespace-pre-line break-words leading-relaxed">{{ vaga.EVE_INFORMACOES }}</div>
+            </section>
+        </ng-container>
+    </div>
+</div>

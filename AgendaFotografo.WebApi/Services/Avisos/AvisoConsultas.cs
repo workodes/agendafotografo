@@ -3,7 +3,9 @@ using AgendaFotografo.Domain.Enums;
 using AgendaFotografo.Domain.Interfaces;
 using AgendaFotografo.WebApi.Models.Avisos;
 using AgendaFotografo.WebApi.Models.Eventos;
+using AgendaFotografo.WebApi.Services.Candidaturas;
 using AgendaFotografo.WebApi.Services.Eventos;
+using AgendaFotografo.WebApi.Services.Planos;
 using Microsoft.EntityFrameworkCore;
 
 namespace AgendaFotografo.WebApi.Services.Avisos;
@@ -18,6 +20,8 @@ public class AvisoConsultas(
     IBaseRepository<Evento> repEvento,
     IBaseRepository<EventoMembro> repEventoMembro,
     IBaseRepository<EventoArquivo> repEventoArquivo,
+    IBaseRepository<EventoCandidatura> repEventoCandidatura,
+    ModulosAcesso modulosAcesso,
     PendenciaConsultas pendenciaConsultas,
     EscalaConsultas escalaConsultas)
 {
@@ -43,10 +47,12 @@ public class AvisoConsultas(
     private readonly IBaseRepository<Evento> _repEvento = repEvento;
     private readonly IBaseRepository<EventoMembro> _repEventoMembro = repEventoMembro;
     private readonly IBaseRepository<EventoArquivo> _repEventoArquivo = repEventoArquivo;
+    private readonly IBaseRepository<EventoCandidatura> _repEventoCandidatura = repEventoCandidatura;
+    private readonly ModulosAcesso _modulosAcesso = modulosAcesso;
     private readonly PendenciaConsultas _pendenciaConsultas = pendenciaConsultas;
     private readonly EscalaConsultas _escalaConsultas = escalaConsultas;
 
-    /// <summary>Monta os cinco tipos de aviso. Ordem: gravidade, data do evento (sem data primeiro), título; no máximo <see cref="LimiteItens"/> itens.</summary>
+    /// <summary>Monta os seis tipos de aviso. Ordem: gravidade, data do evento (sem data primeiro), título; no máximo <see cref="LimiteItens"/> itens.</summary>
     public async Task<AvisosResponse> ListarAsync(Guid assinanteId, DateOnly hoje, CancellationToken cancellationToken)
     {
         var avisos = new List<AvisoItem>();
@@ -55,6 +61,7 @@ public class AvisoConsultas(
         await AdicionarEventosProximosAsync(avisos, assinanteId, hoje, cancellationToken);
         await AdicionarConflitosAsync(avisos, assinanteId, hoje, cancellationToken);
         await AdicionarPassadosSemBaixaAsync(avisos, assinanteId, hoje, cancellationToken);
+        await AdicionarCandidaturasAsync(avisos, assinanteId, hoje, cancellationToken);
 
         var ordenados = avisos
             .OrderBy(x => x.Gravidade)
@@ -194,10 +201,10 @@ public class AvisoConsultas(
         {
             avisos.Add(new AvisoItem
             {
-                Chave = $"conflito:{c.MembroId}:{c.Data:yyyy-MM-dd}",
+                Chave = $"conflito:{c.MembroId}:{c.Data:yyyy-MM-dd}:{c.Eventos[0].EVE_HORA:HHmm}",
                 Tipo = TipoAviso.ConflitoEscala,
                 Gravidade = EhCritico(c.Data, hoje) ? GravidadeAviso.Critico : GravidadeAviso.Atencao,
-                Titulo = $"{c.MembroNome} em {c.Eventos.Count} eventos ({DataCurta(c.Data)})",
+                Titulo = $"{c.MembroNome} em {c.Eventos.Count} eventos ({DataCurta(c.Data)} às {c.Eventos[0].EVE_HORA:HH\\:mm})",
                 Descricao = string.Join(", ", c.Eventos.Select(x => x.EVE_NOME)),
                 Detalhes = c.Eventos.Select(x => x.EVE_HORA is null
                     ? $"{x.EVE_NOME} (hora a confirmar)"
@@ -238,6 +245,44 @@ public class AvisoConsultas(
             Detalhes = ["Marque como Realizado ou Cancelado."],
             Quantidade = total,
             Data = primeiros[0].EVE_DATA
+        });
+    }
+
+    // ===== Candidaturas aguardando resposta (plano 25) =====
+
+    private async Task AdicionarCandidaturasAsync(List<AvisoItem> avisos, Guid assinanteId, DateOnly hoje, CancellationToken cancellationToken)
+    {
+        // Só se o dono tem o módulo Candidaturas (ponto único, do banco)
+        if (!await _modulosAcesso.LiberadoParaAssinanteAsync(assinanteId, ModuloPlano.Candidaturas, cancellationToken)) return;
+
+        var porEvento = await _repEventoCandidatura.SelectContext().AsNoTracking()
+            .Where(x => x.ECA_ASSINANTE_ID == assinanteId && x.Evento!.EVE_ASSINANTE_ID == assinanteId &&
+                        x.Evento.EVE_STATUS != StatusEvento.Cancelado)
+            // Regra 15: só as efetivamente Aguardando (a partir do dia do evento não contam)
+            .Where(CandidaturaRegras.EfetivamenteAguardando(hoje))
+            .GroupBy(x => new { x.ECA_EVENTO_ID, x.Evento!.EVE_NOME, x.Evento.EVE_DATA, x.Evento.EVE_HORA })
+            .Select(g => new { EventoId = g.Key.ECA_EVENTO_ID, g.Key.EVE_NOME, g.Key.EVE_DATA, g.Key.EVE_HORA, Qtd = g.Count() })
+            .ToListAsync(cancellationToken);
+        if (porEvento.Count == 0) return;
+
+        var total = porEvento.Sum(x => x.Qtd);
+        var ordenados = porEvento
+            .OrderBy(x => x.EVE_DATA).ThenBy(x => x.EVE_HORA == null).ThenBy(x => x.EVE_HORA).ThenBy(x => x.EVE_NOME).ThenBy(x => x.EventoId)
+            .ToList();
+        var primeiros = ordenados.Take(NomesNaDescricao).ToList();
+        var detalhes = primeiros.Select(x => $"{x.EVE_NOME} ({x.EVE_DATA:dd/MM}): {x.Qtd}").ToList();
+
+        avisos.Add(new AvisoItem
+        {
+            Chave = "candidaturas-aguardando",
+            Tipo = TipoAviso.CandidaturasAguardando,
+            Gravidade = GravidadeAviso.Atencao,
+            Titulo = total == 1 ? "1 candidatura aguardando resposta" : $"{total} candidaturas aguardando resposta",
+            Descricao = ListaComResto(primeiros.Select(x => $"{x.EVE_NOME} ({DataCurta(x.EVE_DATA)})").ToList(), ordenados.Count),
+            Detalhes = detalhes,
+            Quantidade = total,
+            EventoId = ordenados.Count == 1 ? ordenados[0].EventoId : null,
+            Data = ordenados[0].EVE_DATA
         });
     }
 

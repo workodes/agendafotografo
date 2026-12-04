@@ -107,6 +107,25 @@ export const environment = {
         atualizar: `${baseUrl}/EventoPessoal/Atualizar`,
         excluir: `${baseUrl}/EventoPessoal/Excluir`,
     },
+    // Candidaturas da equipe (plano 25): grupos (só o Assinante, módulo Candidaturas) e vagas (Fotografo e Assinante, sem módulo).
+    Grupo: {
+        listar: `${baseUrl}/Grupo/Listar`,
+        obter: `${baseUrl}/Grupo/Obter`,
+        criar: `${baseUrl}/Grupo/Criar`,
+        atualizar: `${baseUrl}/Grupo/Atualizar`,
+        inativar: `${baseUrl}/Grupo/Inativar`,
+        ativar: `${baseUrl}/Grupo/Ativar`,
+        opcoes: `${baseUrl}/Grupo/Opcoes`,
+    },
+
+    Vaga: {
+        listar: `${baseUrl}/Vaga/Listar`,
+        obter: `${baseUrl}/Vaga/Obter`,
+        arquivo: `${baseUrl}/Vaga/Arquivo`,
+        candidatar: `${baseUrl}/Vaga/Candidatar`,
+        desistir: `${baseUrl}/Vaga/Desistir`,
+    },
+
     Evento: {
         listar: `${baseUrl}/Evento/Listar`,
         obter: `${baseUrl}/Evento/Obter`,
@@ -133,9 +152,15 @@ export const environment = {
         contarPendencias: `${baseUrl}/Evento/ContarPendencias`,
         adicionarPendencia: `${baseUrl}/Evento/AdicionarPendencia`,
         atualizarPendencia: `${baseUrl}/Evento/AtualizarPendencia`,
+        atualizarStatus: `${baseUrl}/Evento/AtualizarStatus`,
         atualizarStatusPendencia: `${baseUrl}/Evento/AtualizarStatusPendencia`,
         excluirPendencia: `${baseUrl}/Evento/ExcluirPendencia`,
         aplicarChecklist: `${baseUrl}/Evento/AplicarChecklist`,
+        candidatura: `${baseUrl}/Evento/Candidatura`,
+        atualizarCandidatura: `${baseUrl}/Evento/AtualizarCandidatura`,
+        candidatos: `${baseUrl}/Evento/Candidatos`,
+        aprovarCandidato: `${baseUrl}/Evento/AprovarCandidato`,
+        recusarCandidato: `${baseUrl}/Evento/RecusarCandidato`,
     },
 
     LinkPublico: {

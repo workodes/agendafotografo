@@ -8,6 +8,7 @@ using AgendaFotografo.WebApi.Attributes;
 using AgendaFotografo.WebApi.Helpers;
 using AgendaFotografo.WebApi.Models;
 using AgendaFotografo.WebApi.Models.Eventos;
+using AgendaFotografo.WebApi.Services.Candidaturas;
 using AgendaFotografo.WebApi.Services.CurrentUser;
 using AgendaFotografo.WebApi.Services.Eventos;
 using AgendaFotografo.WebApi.Services.LinkPublico;
@@ -31,6 +32,9 @@ public class EventoController(
     IBaseRepository<EventoArquivo> repEventoArquivo,
     IBaseRepository<EventoLink> repEventoLink,
     IBaseRepository<EventoPendencia> repEventoPendencia,
+    IBaseRepository<EventoGrupo> repEventoGrupo,
+    IBaseRepository<EventoCandidatura> repEventoCandidatura,
+    IBaseRepository<Grupo> repGrupo,
     IBaseRepository<TipoEvento> repTipoEvento,
     IBaseRepository<Organizador> repOrganizador,
     IBaseRepository<Membro> repMembro,
@@ -52,6 +56,9 @@ public class EventoController(
     private readonly IBaseRepository<EventoArquivo> _repEventoArquivo = repEventoArquivo;
     private readonly IBaseRepository<EventoLink> _repEventoLink = repEventoLink;
     private readonly IBaseRepository<EventoPendencia> _repEventoPendencia = repEventoPendencia;
+    private readonly IBaseRepository<EventoGrupo> _repEventoGrupo = repEventoGrupo;
+    private readonly IBaseRepository<EventoCandidatura> _repEventoCandidatura = repEventoCandidatura;
+    private readonly IBaseRepository<Grupo> _repGrupo = repGrupo;
     private readonly PendenciaConsultas _pendenciaConsultas = pendenciaConsultas;
     private readonly PendenciaChecklistPadrao _checklistPadrao = checklistPadrao;
     private readonly IBaseRepository<TipoEvento> _repTipoEvento = repTipoEvento;
@@ -87,8 +94,8 @@ public class EventoController(
 
     /// <summary>
     /// Lista paginada. Filtros: busca (nome ou cidade), dataDe/dataAte ("yyyy-MM-dd", inclusivos), status (1 a 4), tipoEventoId,
-    /// organizadorId e ordem ("asc" padrão ou "desc", aplicada à data). Entradas inválidas = 400. Dentro do mesmo dia: hora
-    /// (os "a confirmar" por último), nome e Id.
+    /// organizadorId e ordem ("asc" padrão ou "desc", aplicada à data). Entradas inválidas = 400. Dentro do mesmo dia: status
+    /// (Confirmado, Pendente, Realizado, Cancelado), hora (os "a confirmar" por último), nome e Id.
     /// </summary>
     [HttpGet]
     public async Task<IActionResult> Listar(CancellationToken cancellationToken, int page = 1, int pageSize = 25,
@@ -144,6 +151,7 @@ public class EventoController(
                 : query.OrderBy(x => x.EVE_DATA);
 
             var dados = await ordenada
+                .ThenBy(AgendaConsulta.OrdemStatus)
                 .ThenBy(x => x.EVE_HORA == null)
                 .ThenBy(x => x.EVE_HORA)
                 .ThenBy(x => x.EVE_NOME)
@@ -175,7 +183,7 @@ public class EventoController(
     /// Agenda (calendário/lista por período): eventos do assinante entre dataDe e dataAte ("yyyy-MM-dd", obrigatórias, inclusivas,
     /// no máximo 62 dias contando os dois extremos), sem paginação e com a equipe. Filtros opcionais: status (1 a 4), tipoEventoId,
     /// cidade (igualdade) e membroId (eventos em que o membro está na escala). Inclui cancelados, salvo filtro de status.
-    /// Ordem: data, hora (os "a confirmar" por último), nome e Id.
+    /// Ordem: data, status (Confirmado, Pendente, Realizado, Cancelado), hora (os "a confirmar" por último), nome e Id.
     /// </summary>
     [HttpGet]
     public async Task<IActionResult> Agenda(CancellationToken cancellationToken, string? dataDe = null, string? dataAte = null,
@@ -331,7 +339,52 @@ public class EventoController(
     }
 
     /// <summary>
-    /// Exclui o evento, a escala, as pendências, o link público e os registros de arquivo numa transação. Quem não vai realizar a prova deve usar o status
+    /// Troca só o status do evento (troca livre entre os 4; menu do status nos cartões da Agenda). Não mexe em escala, pendências nem link.
+    /// Devolve o <c>EventoModel</c> salvo.
+    /// </summary>
+    [HttpPut]
+    public async Task<IActionResult> AtualizarStatus(Guid id, [FromBody] EventoStatusModel model, CancellationToken cancellationToken)
+    {
+        if (model is null) return BadRequest("Dados inválidos.");
+        if (id == Guid.Empty) return BadRequest(MsgIdObrigatorio);
+
+        await _unitOfWork.BeginTransactionAsync(cancellationToken);
+        try
+        {
+            var assinanteId = await _assinanteEscopo.ObterAssinanteIdAsync(cancellationToken);
+
+            var error = ValidationHelper.ValidateModel(model, new EventoStatusValidator());
+            if (error is not null) { await _unitOfWork.RollbackAsync(cancellationToken); return BadRequest(error); }
+
+            // Entidade rastreada, carregada por Id E assinante (de outro assinante = 404)
+            var evento = await _repEvento.SelectContext()
+                .FirstOrDefaultAsync(x => x.Id == id && x.EVE_ASSINANTE_ID == assinanteId, cancellationToken);
+            if (evento is null)
+            {
+                await _unitOfWork.RollbackAsync(cancellationToken);
+                return NotFound(MsgNaoEncontrado);
+            }
+
+            evento.EVE_STATUS = model.EVE_STATUS;
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+            await _unitOfWork.CommitAsync(cancellationToken);
+
+            return Ok(await CarregarModelAsync(evento.Id, assinanteId, cancellationToken));
+        }
+        catch (AssinanteSemVinculoException)
+        {
+            await _unitOfWork.RollbackAsync(cancellationToken);
+            return SemVinculo();
+        }
+        catch (Exception ex)
+        {
+            await _unitOfWork.RollbackAsync(cancellationToken);
+            return BadRequest(ErrorHelper.Seguro(ex, _logger));
+        }
+    }
+
+    /// <summary>
+    /// Exclui o evento, a escala, as pendências, as candidaturas e os grupos liberados, o link público e os registros de arquivo numa transação. Quem não vai realizar a prova deve usar o status
     /// Cancelado (a exclusão apaga o histórico).
     /// </summary>
     [HttpDelete]
@@ -368,6 +421,16 @@ public class EventoController(
                 .Where(x => x.EVP_EVENTO_ID == id && x.EVP_ASSINANTE_ID == assinanteId)
                 .Select(x => x.Id).ToListAsync(cancellationToken);
 
+            var candidaturaIds = await _repEventoCandidatura.SelectContext().AsNoTracking()
+                .Where(x => x.ECA_EVENTO_ID == id && x.ECA_ASSINANTE_ID == assinanteId)
+                .Select(x => x.Id).ToListAsync(cancellationToken);
+
+            var eventoGrupoIds = await _repEventoGrupo.SelectContext().AsNoTracking()
+                .Where(x => x.EXG_EVENTO_ID == id && x.EXG_ASSINANTE_ID == assinanteId)
+                .Select(x => x.Id).ToListAsync(cancellationToken);
+
+            await _repEventoCandidatura.DeleteRangeTransactionAsync(candidaturaIds, cancellationToken);
+            await _repEventoGrupo.DeleteRangeTransactionAsync(eventoGrupoIds, cancellationToken);
             await _repEventoPendencia.DeleteRangeTransactionAsync(pendenciaIds, cancellationToken);
             await _repEventoMembro.DeleteRangeTransactionAsync(escalaIds, cancellationToken);
             await _repEventoArquivo.DeleteRangeTransactionAsync(arquivos.Select(x => x.Id), cancellationToken);
@@ -396,7 +459,7 @@ public class EventoController(
 
     // ===== Escala (tabela filha EVENTOXMEMBRO) =====
 
-    /// <summary>Escala do evento, por nome do membro. Cada membro traz OutrosEventos (não cancelados da mesma data).</summary>
+    /// <summary>Escala do evento, por nome do membro. Cada membro traz OutrosEventos (não cancelados da mesma data e hora).</summary>
     [HttpGet]
     public async Task<IActionResult> Membros(Guid id, CancellationToken cancellationToken)
     {
@@ -407,7 +470,7 @@ public class EventoController(
             var data = await ObterDataDoEventoAsync(id, assinanteId, cancellationToken);
             if (data is null) return NotFound(MsgNaoEncontrado);
 
-            return Ok(await _escalaConsultas.ListarEscalaAsync(assinanteId, id, data.Value.Data, data.Value.Status, null, cancellationToken));
+            return Ok(await _escalaConsultas.ListarEscalaAsync(assinanteId, id, data.Value.Data, data.Value.Hora, data.Value.Status, null, cancellationToken));
         }
         catch (AssinanteSemVinculoException) { return SemVinculo(); }
         catch (Exception ex)
@@ -427,7 +490,7 @@ public class EventoController(
             var data = await ObterDataDoEventoAsync(id, assinanteId, cancellationToken);
             if (data is null) return NotFound(MsgNaoEncontrado);
 
-            return Ok(await _escalaConsultas.ListarOpcoesAsync(assinanteId, id, data.Value.Data, data.Value.Status, cancellationToken));
+            return Ok(await _escalaConsultas.ListarOpcoesAsync(assinanteId, id, data.Value.Data, data.Value.Hora, data.Value.Status, cancellationToken));
         }
         catch (AssinanteSemVinculoException) { return SemVinculo(); }
         catch (Exception ex)
@@ -462,29 +525,11 @@ public class EventoController(
                 return NotFound(MsgNaoEncontrado);
             }
 
-            var membro = await _repMembro.SelectContext().AsNoTracking()
-                .Where(x => x.Id == model.EVM_MEMBRO_ID && x.MEM_ASSINANTE_ID == assinanteId)
-                .Select(x => new { x.MEM_ATIVO })
-                .FirstOrDefaultAsync(cancellationToken);
-            if (membro is null) throw new Exception("Membro não encontrado.");
-            if (!membro.MEM_ATIVO) throw new Exception("Membro inativo.");
-
-            if (await JaEscaladoAsync(assinanteId, model.EVM_EVENTO_ID, model.EVM_MEMBRO_ID, cancellationToken))
-                throw new Exception(MsgMembroRepetido);
-
-            // O assinante vem só do escopo
-            var escala = new EventoMembro
-            {
-                EVM_ASSINANTE_ID = assinanteId,
-                EVM_EVENTO_ID = model.EVM_EVENTO_ID,
-                EVM_MEMBRO_ID = model.EVM_MEMBRO_ID,
-                EVM_POSICAO = model.EVM_POSICAO
-            };
-            await _repEventoMembro.InsertTransactionAsync(escala, cancellationToken);
+            var escala = await InserirNaEscalaAsync(assinanteId, model.EVM_EVENTO_ID, model.EVM_MEMBRO_ID, model.EVM_POSICAO, cancellationToken);
             await _unitOfWork.SaveChangesAsync(cancellationToken);
             await _unitOfWork.CommitAsync(cancellationToken);
 
-            var itens = await _escalaConsultas.ListarEscalaAsync(assinanteId, model.EVM_EVENTO_ID, data.Value.Data, data.Value.Status, escala.Id, cancellationToken);
+            var itens = await _escalaConsultas.ListarEscalaAsync(assinanteId, model.EVM_EVENTO_ID, data.Value.Data, data.Value.Hora, data.Value.Status, escala.Id, cancellationToken);
             return Ok(itens.First());
         }
         catch (AssinanteSemVinculoException)
@@ -537,7 +582,7 @@ public class EventoController(
             await _unitOfWork.CommitAsync(cancellationToken);
 
             var data = await ObterDataDoEventoAsync(escala.EVM_EVENTO_ID, assinanteId, cancellationToken);
-            var itens = await _escalaConsultas.ListarEscalaAsync(assinanteId, escala.EVM_EVENTO_ID, data!.Value.Data, data.Value.Status, escala.Id, cancellationToken);
+            var itens = await _escalaConsultas.ListarEscalaAsync(assinanteId, escala.EVM_EVENTO_ID, data!.Value.Data, data.Value.Hora, data.Value.Status, escala.Id, cancellationToken);
             return Ok(itens.First());
         }
         catch (AssinanteSemVinculoException)
@@ -563,13 +608,21 @@ public class EventoController(
         {
             var assinanteId = await _assinanteEscopo.ObterAssinanteIdAsync(cancellationToken);
 
-            var existe = await _repEventoMembro.SelectContext().AsNoTracking()
-                .AnyAsync(x => x.Id == id && x.EVM_ASSINANTE_ID == assinanteId, cancellationToken);
-            if (!existe)
+            var linha = await _repEventoMembro.SelectContext().AsNoTracking()
+                .Where(x => x.Id == id && x.EVM_ASSINANTE_ID == assinanteId)
+                .Select(x => new { x.EVM_EVENTO_ID, x.EVM_MEMBRO_ID })
+                .FirstOrDefaultAsync(cancellationToken);
+            if (linha is null)
             {
                 await _unitOfWork.RollbackAsync(cancellationToken);
                 return NotFound(MsgEscalaNaoEncontrada);
             }
+
+            // Plano 25: quem sai da escala com candidatura Aprovada volta para Recusada (escala e candidatura sempre coerentes)
+            var candidatura = await _repEventoCandidatura.SelectContext()
+                .FirstOrDefaultAsync(x => x.ECA_ASSINANTE_ID == assinanteId && x.ECA_EVENTO_ID == linha.EVM_EVENTO_ID
+                                          && x.ECA_MEMBRO_ID == linha.EVM_MEMBRO_ID && x.ECA_STATUS == StatusCandidatura.Aprovada, cancellationToken);
+            if (candidatura is not null) candidatura.ECA_STATUS = StatusCandidatura.Recusada;
 
             await _repEventoMembro.DeleteTransactionAsync(id, cancellationToken);
             await _unitOfWork.SaveChangesAsync(cancellationToken);
@@ -797,14 +850,14 @@ public class EventoController(
         if (chave is not null) await ExcluirFisicoAsync(chave, eventoId);
     }
 
-    /// <summary>Data e status do evento do assinante; nulo se não existir ou for de outro assinante.</summary>
-    private async Task<(DateOnly Data, StatusEvento Status)?> ObterDataDoEventoAsync(Guid eventoId, Guid assinanteId, CancellationToken cancellationToken)
+    /// <summary>Data, hora e status do evento do assinante; nulo se não existir ou for de outro assinante.</summary>
+    private async Task<(DateOnly Data, TimeOnly? Hora, StatusEvento Status)?> ObterDataDoEventoAsync(Guid eventoId, Guid assinanteId, CancellationToken cancellationToken)
     {
         var datas = await _repEvento.SelectContext().AsNoTracking()
             .Where(x => x.Id == eventoId && x.EVE_ASSINANTE_ID == assinanteId)
-            .Select(x => new { x.EVE_DATA, x.EVE_STATUS })
+            .Select(x => new { x.EVE_DATA, x.EVE_HORA, x.EVE_STATUS })
             .ToListAsync(cancellationToken);
-        return datas.Count == 0 ? null : (datas[0].EVE_DATA, datas[0].EVE_STATUS);
+        return datas.Count == 0 ? null : (datas[0].EVE_DATA, datas[0].EVE_HORA, datas[0].EVE_STATUS);
     }
 
     private Task<bool> JaEscaladoAsync(Guid assinanteId, Guid eventoId, Guid membroId, CancellationToken cancellationToken)
@@ -935,6 +988,373 @@ public class EventoController(
             EVL_TOKEN = link.EVL_TOKEN,
             Codigo = link.EVL_CODIGO
         };
+
+    // ===== Candidaturas (plano 25): colunas EVE_CANDIDATURA_* e tabela filha EVENTOXGRUPO =====
+
+    /// <summary>Abertura de candidaturas do evento, grupos liberados e contadores dos candidatos. No-store.</summary>
+    [HttpGet]
+    [ModuloPlano(ModuloPlano.Candidaturas)]
+    public async Task<IActionResult> Candidatura(Guid id, CancellationToken cancellationToken)
+    {
+        if (id == Guid.Empty) return BadRequest(MsgIdObrigatorio);
+
+        try
+        {
+            var assinanteId = await _assinanteEscopo.ObterAssinanteIdAsync(cancellationToken);
+            var evento = await _repEvento.SelectContext().AsNoTracking()
+                .FirstOrDefaultAsync(x => x.Id == id && x.EVE_ASSINANTE_ID == assinanteId, cancellationToken);
+            if (evento is null) return NotFound(MsgNaoEncontrado);
+
+            Response.Headers.CacheControl = "no-store";
+            return Ok(await MontarCandidaturaAsync(evento, assinanteId, cancellationToken));
+        }
+        catch (AssinanteSemVinculoException) { return SemVinculo(); }
+        catch (Exception ex)
+        {
+            return BadRequest(ErrorHelper.Seguro(ex, _logger));
+        }
+    }
+
+    /// <summary>Altera só as 4 colunas EVE_CANDIDATURA_* e sincroniza EVENTOXGRUPO, numa transação. Fechar mantém os candidatos.</summary>
+    [HttpPut]
+    [ModuloPlano(ModuloPlano.Candidaturas)]
+    public async Task<IActionResult> AtualizarCandidatura(Guid id, [FromBody] EventoCandidaturaModel? model, CancellationToken cancellationToken)
+    {
+        if (id == Guid.Empty) return BadRequest(MsgIdObrigatorio);
+        if (model is null) return BadRequest("Informe os dados das candidaturas.");
+
+        await _unitOfWork.BeginTransactionAsync(cancellationToken);
+        try
+        {
+            var assinanteId = await _assinanteEscopo.ObterAssinanteIdAsync(cancellationToken);
+
+            model.GrupoIds = [.. (model.GrupoIds ?? []).Where(g => g != Guid.Empty).Distinct()];
+            var error = ValidationHelper.ValidateModel(model, new EventoCandidaturaValidator());
+            if (error is not null) { await _unitOfWork.RollbackAsync(cancellationToken); return BadRequest(error); }
+
+            // Entidade rastreada, carregada por Id E assinante
+            var evento = await _repEvento.SelectContext()
+                .FirstOrDefaultAsync(x => x.Id == id && x.EVE_ASSINANTE_ID == assinanteId, cancellationToken);
+            if (evento is null)
+            {
+                await _unitOfWork.RollbackAsync(cancellationToken);
+                return NotFound(MsgNaoEncontrado);
+            }
+
+            var hoje = Hoje();
+
+            // Abrir (estava fechada): evento cancelado, de hoje ou com data passada não aceita candidaturas
+            // (regra 15: a partir do dia do evento a vaga some da aba Vagas e toda Aguardando vale como Recusada)
+            if (model.EVE_CANDIDATURA_ABERTA && !evento.EVE_CANDIDATURA_ABERTA)
+            {
+                if (evento.EVE_STATUS == StatusEvento.Cancelado)
+                    throw new Exception("Evento cancelado não aceita candidaturas.");
+                if (CandidaturaRegras.Encerrada(evento.EVE_DATA, hoje))
+                    throw new Exception("Evento de hoje ou com data passada não aceita candidaturas.");
+            }
+
+            // Prazo novo ou alterado: de hoje até a véspera do evento (no dia do evento a vaga já some)
+            if (model.EVE_CANDIDATURA_PRAZO is { } prazo && prazo != evento.EVE_CANDIDATURA_PRAZO)
+            {
+                if (prazo < hoje) throw new Exception("O prazo não pode ser anterior a hoje.");
+                if (prazo >= evento.EVE_DATA) throw new Exception("O prazo deve ser até a véspera do evento.");
+            }
+
+            // Grupos: do assinante; inativo só se já estava gravado no evento
+            var atuais = await _repEventoGrupo.SelectContext()
+                .Where(x => x.EXG_EVENTO_ID == id && x.EXG_ASSINANTE_ID == assinanteId)
+                .ToListAsync(cancellationToken);
+            var idsAtuais = atuais.Select(x => x.EXG_GRUPO_ID).ToHashSet();
+
+            if (model.GrupoIds.Count > 0)
+            {
+                var grupos = await _repGrupo.SelectContext().AsNoTracking()
+                    .Where(x => x.GRU_ASSINANTE_ID == assinanteId && model.GrupoIds.Contains(x.Id))
+                    .Select(x => new { x.Id, x.GRU_ATIVO })
+                    .ToListAsync(cancellationToken);
+                if (grupos.Count != model.GrupoIds.Count) throw new Exception("Grupo não encontrado.");
+                if (grupos.Any(g => !g.GRU_ATIVO && !idsAtuais.Contains(g.Id))) throw new Exception("Grupo inativo.");
+            }
+
+            var pedidos = model.GrupoIds.ToHashSet();
+            await _repEventoGrupo.DeleteRangeTransactionAsync(
+                atuais.Where(a => !pedidos.Contains(a.EXG_GRUPO_ID)).Select(a => a.Id), cancellationToken);
+            foreach (var grupoId in pedidos.Where(g => !idsAtuais.Contains(g)))
+                await _repEventoGrupo.InsertTransactionAsync(
+                    new EventoGrupo { EXG_ASSINANTE_ID = assinanteId, EXG_EVENTO_ID = id, EXG_GRUPO_ID = grupoId }, cancellationToken);
+
+            evento.EVE_CANDIDATURA_ABERTA = model.EVE_CANDIDATURA_ABERTA;
+            evento.EVE_CANDIDATURA_SO_GRUPOS = model.EVE_CANDIDATURA_SO_GRUPOS;
+            evento.EVE_CANDIDATURA_PRAZO = model.EVE_CANDIDATURA_PRAZO;
+            evento.EVE_CANDIDATURA_VAGAS = model.EVE_CANDIDATURA_VAGAS;
+
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+            await _unitOfWork.CommitAsync(cancellationToken);
+
+            Response.Headers.CacheControl = "no-store";
+            return Ok(await MontarCandidaturaAsync(evento, assinanteId, cancellationToken));
+        }
+        catch (AssinanteSemVinculoException)
+        {
+            await _unitOfWork.RollbackAsync(cancellationToken);
+            return SemVinculo();
+        }
+        catch (Exception ex)
+        {
+            await _unitOfWork.RollbackAsync(cancellationToken);
+            return BadRequest(ErrorHelper.Seguro(ex, _logger));
+        }
+    }
+
+    // ===== Candidatos (plano 25): tabela filha EVENTOCANDIDATURAS =====
+
+    private const string MsgCandidaturaNaoEncontrada = "Candidatura não encontrada.";
+
+    /// <summary>
+    /// Insere o membro na escala (método único, também usado por <c>AdicionarMembro</c> e <c>AprovarCandidato</c>), dentro da transação já aberta
+    /// (o chamador salva e confirma). Membro de outro assinante = "Membro não encontrado."; inativo = "Membro inativo."; repetido = erro. Se o
+    /// membro tem candidatura Aguardando ou Recusada neste evento, ela passa a Aprovada (mesma transação). O conflito de data nunca bloqueia.
+    /// </summary>
+    private async Task<EventoMembro> InserirNaEscalaAsync(Guid assinanteId, Guid eventoId, Guid membroId, string? posicao, CancellationToken cancellationToken)
+    {
+        var membro = await _repMembro.SelectContext().AsNoTracking()
+            .Where(x => x.Id == membroId && x.MEM_ASSINANTE_ID == assinanteId)
+            .Select(x => new { x.MEM_ATIVO })
+            .FirstOrDefaultAsync(cancellationToken);
+        if (membro is null) throw new Exception("Membro não encontrado.");
+        if (!membro.MEM_ATIVO) throw new Exception("Membro inativo.");
+
+        if (await JaEscaladoAsync(assinanteId, eventoId, membroId, cancellationToken))
+            throw new Exception(MsgMembroRepetido);
+
+        // O assinante vem só do escopo
+        var escala = new EventoMembro
+        {
+            EVM_ASSINANTE_ID = assinanteId,
+            EVM_EVENTO_ID = eventoId,
+            EVM_MEMBRO_ID = membroId,
+            EVM_POSICAO = posicao
+        };
+        await _repEventoMembro.InsertTransactionAsync(escala, cancellationToken);
+
+        var candidatura = await _repEventoCandidatura.SelectContext()
+            .FirstOrDefaultAsync(x => x.ECA_ASSINANTE_ID == assinanteId && x.ECA_EVENTO_ID == eventoId && x.ECA_MEMBRO_ID == membroId, cancellationToken);
+        if (candidatura is not null) candidatura.ECA_STATUS = StatusCandidatura.Aprovada;
+
+        return escala;
+    }
+
+    /// <summary>Candidatos do evento (Aguardando, Aprovada, Recusada; dentro do status, por quem se candidatou primeiro), com conflito de data e hora.</summary>
+    private async Task<List<EventoCandidatoItem>> ListarCandidatosAsync(Guid assinanteId, Guid eventoId, (DateOnly Data, TimeOnly? Hora, StatusEvento Status) evento,
+        Guid? candidaturaId, CancellationToken cancellationToken)
+    {
+        var query = _repEventoCandidatura.SelectContext().AsNoTracking()
+            .Where(x => x.ECA_ASSINANTE_ID == assinanteId && x.ECA_EVENTO_ID == eventoId);
+        if (candidaturaId is not null) query = query.Where(x => x.Id == candidaturaId);
+
+        var hoje = Hoje();
+        var linhas = await query
+            .Select(x => new
+            {
+                x.Evento!.EVE_DATA,
+                Item = new EventoCandidatoItem
+                {
+                    Id = x.Id,
+                    MembroId = x.ECA_MEMBRO_ID,
+                    MEM_NOME = x.Membro!.MEM_NOME,
+                    MEM_INSTAGRAM = x.Membro.MEM_INSTAGRAM,
+                    MEM_FUNCAO = x.Membro.MEM_FUNCAO,
+                    MEM_ATIVO = x.Membro.MEM_ATIVO,
+                    ECA_STATUS = x.ECA_STATUS,
+                    CandidatadoEm = x.CreatedAt,
+                    Escalado = _repEventoMembro.SelectContext()
+                        .Any(m => m.EVM_ASSINANTE_ID == assinanteId && m.EVM_EVENTO_ID == eventoId && m.EVM_MEMBRO_ID == x.ECA_MEMBRO_ID)
+                }
+            })
+            .ToListAsync(cancellationToken);
+
+        // Regra 15: o status devolvido já é o efetivo (Aguardando a partir do dia do evento = Recusada); a ordem segue o status efetivo
+        foreach (var l in linhas)
+            l.Item.ECA_STATUS = CandidaturaRegras.Efetivo(l.Item.ECA_STATUS, l.EVE_DATA, hoje);
+        var itens = linhas.Select(l => l.Item)
+            .OrderBy(x => x.ECA_STATUS == StatusCandidatura.Aguardando ? 0 : x.ECA_STATUS == StatusCandidatura.Aprovada ? 1 : 2)
+            .ThenBy(x => x.CandidatadoEm).ThenBy(x => x.Id)
+            .ToList();
+
+        if (evento.Status != StatusEvento.Cancelado && itens.Count > 0)
+        {
+            var outros = await _escalaConsultas.OutrosEventosAsync(assinanteId, evento.Data, evento.Hora, eventoId,
+                itens.Select(x => x.MembroId).Distinct().ToList(), cancellationToken);
+            foreach (var item in itens) item.OutrosEventos = outros[item.MembroId].ToList();
+        }
+
+        return itens;
+    }
+
+    /// <summary>Candidatos do evento com o alerta de conflito. No-store.</summary>
+    [HttpGet]
+    [ModuloPlano(ModuloPlano.Candidaturas)]
+    public async Task<IActionResult> Candidatos(Guid id, CancellationToken cancellationToken)
+    {
+        if (id == Guid.Empty) return BadRequest(MsgIdObrigatorio);
+
+        try
+        {
+            var assinanteId = await _assinanteEscopo.ObterAssinanteIdAsync(cancellationToken);
+            var evento = await ObterDataDoEventoAsync(id, assinanteId, cancellationToken);
+            if (evento is null) return NotFound(MsgNaoEncontrado);
+
+            Response.Headers.CacheControl = "no-store";
+            return Ok(await ListarCandidatosAsync(assinanteId, id, evento.Value, null, cancellationToken));
+        }
+        catch (AssinanteSemVinculoException) { return SemVinculo(); }
+        catch (Exception ex)
+        {
+            return BadRequest(ErrorHelper.Seguro(ex, _logger));
+        }
+    }
+
+    /// <summary>Aprova a candidatura (id = Id da candidatura) e escala o membro na mesma transação. O conflito de data só avisa.</summary>
+    [HttpPost]
+    [ModuloPlano(ModuloPlano.Candidaturas)]
+    public async Task<IActionResult> AprovarCandidato(Guid id, [FromBody] EventoCandidatoAprovarModel? model, CancellationToken cancellationToken)
+    {
+        if (id == Guid.Empty) return BadRequest(MsgIdObrigatorio);
+
+        await _unitOfWork.BeginTransactionAsync(cancellationToken);
+        try
+        {
+            var assinanteId = await _assinanteEscopo.ObterAssinanteIdAsync(cancellationToken);
+
+            var posicao = Texto(model?.EVM_POSICAO);
+            if (posicao is { Length: > 150 })
+            {
+                await _unitOfWork.RollbackAsync(cancellationToken);
+                return BadRequest("Posição deve ter no máximo 150 caracteres");
+            }
+
+            var candidatura = await _repEventoCandidatura.SelectContext().AsNoTracking()
+                .Where(x => x.Id == id && x.ECA_ASSINANTE_ID == assinanteId)
+                .Select(x => new { x.ECA_EVENTO_ID, x.ECA_MEMBRO_ID })
+                .FirstOrDefaultAsync(cancellationToken);
+            if (candidatura is null)
+            {
+                await _unitOfWork.RollbackAsync(cancellationToken);
+                return NotFound(MsgCandidaturaNaoEncontrada);
+            }
+
+            var evento = await ObterDataDoEventoAsync(candidatura.ECA_EVENTO_ID, assinanteId, cancellationToken);
+            if (evento is null)
+            {
+                await _unitOfWork.RollbackAsync(cancellationToken);
+                return NotFound(MsgCandidaturaNaoEncontrada);
+            }
+
+            // Escala o membro e marca a candidatura como Aprovada (mesmo método do AdicionarMembro)
+            await InserirNaEscalaAsync(assinanteId, candidatura.ECA_EVENTO_ID, candidatura.ECA_MEMBRO_ID, posicao, cancellationToken);
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+            await _unitOfWork.CommitAsync(cancellationToken);
+
+            Response.Headers.CacheControl = "no-store";
+            var itens = await ListarCandidatosAsync(assinanteId, candidatura.ECA_EVENTO_ID, evento.Value, id, cancellationToken);
+            return Ok(itens.First());
+        }
+        catch (AssinanteSemVinculoException)
+        {
+            await _unitOfWork.RollbackAsync(cancellationToken);
+            return SemVinculo();
+        }
+        catch (Exception ex)
+        {
+            await _unitOfWork.RollbackAsync(cancellationToken);
+            return BadRequest(ErrorHelper.Seguro(ex, _logger));
+        }
+    }
+
+    /// <summary>Recusa a candidatura (id = Id da candidatura). Aprovada = 400 (tirar da escala antes). Recusar de novo é idempotente.</summary>
+    [HttpPost]
+    [ModuloPlano(ModuloPlano.Candidaturas)]
+    public async Task<IActionResult> RecusarCandidato(Guid id, CancellationToken cancellationToken)
+    {
+        if (id == Guid.Empty) return BadRequest(MsgIdObrigatorio);
+
+        await _unitOfWork.BeginTransactionAsync(cancellationToken);
+        try
+        {
+            var assinanteId = await _assinanteEscopo.ObterAssinanteIdAsync(cancellationToken);
+
+            var candidatura = await _repEventoCandidatura.SelectContext()
+                .FirstOrDefaultAsync(x => x.Id == id && x.ECA_ASSINANTE_ID == assinanteId, cancellationToken);
+            if (candidatura is null)
+            {
+                await _unitOfWork.RollbackAsync(cancellationToken);
+                return NotFound(MsgCandidaturaNaoEncontrada);
+            }
+
+            if (candidatura.ECA_STATUS == StatusCandidatura.Aprovada)
+                throw new Exception("Tire o membro da escala para recusar a candidatura.");
+
+            var evento = await ObterDataDoEventoAsync(candidatura.ECA_EVENTO_ID, assinanteId, cancellationToken);
+            if (evento is null)
+            {
+                await _unitOfWork.RollbackAsync(cancellationToken);
+                return NotFound(MsgCandidaturaNaoEncontrada);
+            }
+
+            candidatura.ECA_STATUS = StatusCandidatura.Recusada;
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+            await _unitOfWork.CommitAsync(cancellationToken);
+
+            Response.Headers.CacheControl = "no-store";
+            var itens = await ListarCandidatosAsync(assinanteId, candidatura.ECA_EVENTO_ID, evento.Value, id, cancellationToken);
+            return Ok(itens.First());
+        }
+        catch (AssinanteSemVinculoException)
+        {
+            await _unitOfWork.RollbackAsync(cancellationToken);
+            return SemVinculo();
+        }
+        catch (Exception ex)
+        {
+            await _unitOfWork.RollbackAsync(cancellationToken);
+            return BadRequest(ErrorHelper.Seguro(ex, _logger));
+        }
+    }
+
+    private async Task<EventoCandidaturaItem> MontarCandidaturaAsync(Evento evento, Guid assinanteId, CancellationToken cancellationToken)
+    {
+        var grupoIds = await _repEventoGrupo.SelectContext().AsNoTracking()
+            .Where(x => x.EXG_EVENTO_ID == evento.Id && x.EXG_ASSINANTE_ID == assinanteId)
+            .Select(x => x.EXG_GRUPO_ID).ToListAsync(cancellationToken);
+
+        var contagem = await _repEventoCandidatura.SelectContext().AsNoTracking()
+            .Where(x => x.ECA_EVENTO_ID == evento.Id && x.ECA_ASSINANTE_ID == assinanteId)
+            .GroupBy(x => x.ECA_STATUS)
+            .Select(g => new { Status = g.Key, Qtd = g.Count() })
+            .ToListAsync(cancellationToken);
+        int Qtd(StatusCandidatura s) => contagem.FirstOrDefault(c => c.Status == s)?.Qtd ?? 0;
+
+        // Regra 15: a partir do dia do evento, Aguardando conta como Recusada
+        var aguardandoEfetivo = Qtd(StatusCandidatura.Aguardando);
+        var recusadasEfetivas = Qtd(StatusCandidatura.Recusada);
+        if (CandidaturaRegras.Encerrada(evento.EVE_DATA, Hoje()))
+        {
+            recusadasEfetivas += aguardandoEfetivo;
+            aguardandoEfetivo = 0;
+        }
+
+        return new EventoCandidaturaItem
+        {
+            EVE_CANDIDATURA_ABERTA = evento.EVE_CANDIDATURA_ABERTA,
+            EVE_CANDIDATURA_SO_GRUPOS = evento.EVE_CANDIDATURA_SO_GRUPOS,
+            EVE_CANDIDATURA_PRAZO = evento.EVE_CANDIDATURA_PRAZO,
+            EVE_CANDIDATURA_VAGAS = evento.EVE_CANDIDATURA_VAGAS,
+            GrupoIds = grupoIds,
+            Aguardando = aguardandoEfetivo,
+            Aprovadas = Qtd(StatusCandidatura.Aprovada),
+            Recusadas = recusadasEfetivas
+        };
+    }
 
     /// <summary>Link do evento (do assinante) rastreado, ou nulo.</summary>
     private Task<EventoLink?> ObterLinkDoEventoAsync(Guid eventoId, Guid assinanteId, CancellationToken cancellationToken) =>

@@ -1,0 +1,61 @@
+<div class="flex flex-col flex-1 gap-4 min-h-0 w-full">
+    <div class="flex items-center justify-between gap-3 pt-6 pb-4 border-b border-gray-300">
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-1 min-w-0">
+            <span class="text-2xl sm:text-3xl font-bold text-accent">{{ ehNovo ? 'Novo grupo' : 'Grupo' }}</span>
+            <span *ngIf="!ehNovo" class="leading-none rounded-full px-3 py-1.5 text-xs font-semibold inline-flex items-center shrink-0"
+                [ngClass]="grupo?.GRU_ATIVO ? 'bg-green-100 text-green-800' : 'bg-gray-200 text-gray-700'">
+                {{ grupo?.GRU_ATIVO ? 'Ativo' : 'Inativo' }}
+            </span>
+        </div>
+        <button mat-icon-button type="button" class="shrink-0" aria-label="Fechar" (click)="voltar()">
+            <mat-icon class="icon-size-5" svgIcon="heroicons_outline:x-mark"></mat-icon>
+        </button>
+    </div>
+
+    <div class="flex flex-col flex-1 min-h-0 overflow-auto">
+        <form id="form-grupo" class="flex flex-col gap-1" [formGroup]="form" (ngSubmit)="salvar()" novalidate>
+            <mat-form-field appearance="fill" floatLabel="always" class="fuse-mat-rounded fuse-mat-dense w-full">
+                <mat-label>Nome</mat-label>
+                <input matInput formControlName="GRU_NOME" maxlength="60" autocomplete="off" placeholder="Ex.: CrossFit, Noturna">
+                <mat-error>{{ erro('GRU_NOME') }}</mat-error>
+            </mat-form-field>
+
+            <mat-form-field appearance="fill" floatLabel="always" class="fuse-mat-rounded fuse-mat-dense w-full">
+                <mat-label>Membros</mat-label>
+                <mat-select formControlName="MembroIds" multiple placeholder="Escolha os membros do grupo">
+                    <mat-option *ngFor="let m of opcoesMembros" [value]="m.Id">{{ m.Nome }}</mat-option>
+                </mat-select>
+                <mat-hint>Aceita qualquer função da Equipe. Inativos só ficam se já estavam no grupo.</mat-hint>
+            </mat-form-field>
+
+            <!-- Membros escolhidos em chips; o "x" tira do grupo -->
+            <ul *ngIf="selecionados.length" class="flex flex-wrap gap-2 list-none p-0 m-0 mt-4" aria-label="Membros do grupo">
+                <li *ngFor="let m of selecionados" class="inline-flex items-center gap-1 rounded-full bg-gray-100 pl-3 pr-1 py-1 text-sm min-w-0 max-w-full">
+                    <span class="truncate">{{ m.Nome }}</span>
+                    <button type="button" class="flex items-center justify-center w-6 h-6 rounded-full hover:bg-gray-200" [attr.aria-label]="'Tirar ' + m.Nome + ' do grupo'" (click)="tirar(m.Id)">
+                        <mat-icon class="icon-size-4" svgIcon="heroicons_outline:x-mark"></mat-icon>
+                    </button>
+                </li>
+            </ul>
+            <div *ngIf="!selecionados.length" class="mt-4 text-sm text-secondary">Nenhum membro no grupo ainda.</div>
+        </form>
+    </div>
+
+    <div class="flex items-center gap-3 pt-2 border-t border-gray-300">
+        <button *ngIf="!ehNovo && grupo?.GRU_ATIVO" mat-button color="warn" type="button" [disabled]="acaoEmAndamento || salvando" (click)="inativar()">
+            <mat-icon class="icon-size-5" svgIcon="heroicons_outline:no-symbol"></mat-icon>
+            <span class="ml-2">Inativar</span>
+        </button>
+        <button *ngIf="!ehNovo && !grupo?.GRU_ATIVO" mat-button color="primary" type="button" [disabled]="acaoEmAndamento || salvando" (click)="ativar()">
+            <mat-icon class="icon-size-5" svgIcon="heroicons_outline:check-circle"></mat-icon>
+            <span class="ml-2">Ativar</span>
+        </button>
+        <div class="flex items-center gap-3 ml-auto">
+            <button mat-button type="button" [disabled]="salvando" (click)="voltar()">Fechar</button>
+            <button mat-flat-button color="primary" type="submit" form="form-grupo" [disabled]="salvando">
+                <mat-progress-spinner *ngIf="salvando" diameter="20" mode="indeterminate"></mat-progress-spinner>
+                <span *ngIf="!salvando">Salvar</span>
+            </button>
+        </div>
+    </div>
+</div>

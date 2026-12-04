@@ -82,9 +82,17 @@ public class AgendaConsulta(
         return query;
     }
 
-    /// <summary>Ordem da Agenda: data, hora (os "a confirmar" por último), nome e Id.</summary>
+    /// <summary>
+    /// Ordem do status dentro do dia (ponto único; o SPA da Agenda repete a mesma ordem): Confirmado, Pendente, Realizado e Cancelado.
+    /// </summary>
+    public static readonly Expression<Func<Evento, int>> OrdemStatus = x =>
+        x.EVE_STATUS == StatusEvento.Confirmado ? 0 :
+        x.EVE_STATUS == StatusEvento.Pendente ? 1 :
+        x.EVE_STATUS == StatusEvento.Realizado ? 2 : 3;
+
+    /// <summary>Ordem da Agenda: data, status (<see cref="OrdemStatus"/>), hora (os "a confirmar" por último), nome e Id.</summary>
     public static IOrderedQueryable<Evento> OrdenarAgenda(IQueryable<Evento> query) =>
-        query.OrderBy(x => x.EVE_DATA).ThenBy(x => x.EVE_HORA == null).ThenBy(x => x.EVE_HORA).ThenBy(x => x.EVE_NOME).ThenBy(x => x.Id);
+        query.OrderBy(x => x.EVE_DATA).ThenBy(OrdemStatus).ThenBy(x => x.EVE_HORA == null).ThenBy(x => x.EVE_HORA).ThenBy(x => x.EVE_NOME).ThenBy(x => x.Id);
 
     /// <summary>Eventos do filtro, na ordem da Agenda, com equipe e progresso de pendências.</summary>
     public async Task<List<EventoListItem>> ListarAsync(Guid assinanteId, AgendaFiltro filtro, CancellationToken cancellationToken)

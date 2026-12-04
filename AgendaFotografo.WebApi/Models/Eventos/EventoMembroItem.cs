@@ -20,7 +20,7 @@ public class EventoMembroItem
     /// <summary>Falso quando o membro foi inativado depois de escalado ("(inativo)" no front).</summary>
     public bool MEM_ATIVO { get; set; }
 
-    /// <summary>Outros eventos não cancelados do membro na mesma data (conflito; nunca bloqueia).</summary>
+    /// <summary>Outros eventos não cancelados do membro na mesma data e hora (conflito; nunca bloqueia).</summary>
     public List<EventoResumo> OutrosEventos { get; set; } = [];
 }
 

@@ -1,3 +1,4 @@
+import { EventoStatusChipComponent } from 'app/modules/shared/components/evento-status-chip/evento-status-chip.component';
 import { ProgressoPendenciasComponent } from 'app/modules/shared/components/progresso-pendencias/progresso-pendencias.component';
 import { CdkDrag, CdkDragDrop, CdkDragPlaceholder, CdkDropList, CdkDropListGroup } from '@angular/cdk/drag-drop';
 import { CdkScrollable } from '@angular/cdk/scrolling';
@@ -56,7 +57,7 @@ const MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'o
     `],
     imports: [
         CommonModule, RouterModule, FormsModule, MatButtonModule, MatButtonToggleModule, MatDatepickerModule, MatIconModule, MatInputModule,
-        MatProgressBarModule, MatTooltipModule, ProgressoPendenciasComponent, CdkDropListGroup, CdkDropList, CdkDrag, CdkDragPlaceholder, CdkScrollable,
+        MatProgressBarModule, MatTooltipModule, ProgressoPendenciasComponent, EventoStatusChipComponent, CdkDropListGroup, CdkDropList, CdkDrag, CdkDragPlaceholder, CdkScrollable,
     ],
 })
 export class VisaoDoDiaComponent implements OnInit, OnDestroy {
@@ -340,7 +341,7 @@ export class VisaoDoDiaComponent implements OnInit, OnDestroy {
         });
     }
 
-    private recarregarDia(data: string): void {
+    recarregarDia(data: string): void {
         this._service.Dia(data).subscribe({
             next: novo => {
                 const i = this.dias.findIndex(d => d.Data === data);

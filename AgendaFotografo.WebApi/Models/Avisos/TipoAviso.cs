@@ -7,5 +7,8 @@ public enum TipoAviso
     PendenciasVencendo = 2,
     EventoProximo = 3,
     ConflitoEscala = 4,
-    EventosPassadosSemBaixa = 5
+    EventosPassadosSemBaixa = 5,
+
+    /// <summary>Plano 25: candidaturas Aguardando de eventos futuros (só se o dono tem o módulo Candidaturas).</summary>
+    CandidaturasAguardando = 6
 }

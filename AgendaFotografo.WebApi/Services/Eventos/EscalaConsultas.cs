@@ -8,7 +8,7 @@ namespace AgendaFotografo.WebApi.Services.Eventos;
 
 /// <summary>
 /// Único ponto do cálculo de conflito da escala. Regras: o conflito é o mesmo membro em 2 ou mais eventos na mesma DATA
-/// (a hora é ignorada); eventos Cancelados não contam, Realizados contam. O conflito é calculado na leitura, nunca gravado,
+/// e na mesma HORA (evento com hora a confirmar não entra em conflito); eventos Cancelados não contam, Realizados contam. O conflito é calculado na leitura, nunca gravado,
 /// e nunca bloqueia nada. Toda consulta filtra pelo assinante recebido (que vem de <c>AssinanteEscopo</c>).
 /// </summary>
 public class EscalaConsultas(
@@ -21,18 +21,19 @@ public class EscalaConsultas(
     private readonly IBaseRepository<Membro> _repMembro = repMembro;
 
     /// <summary>
-    /// Outros eventos não cancelados da data em que cada membro está escalado, sem contar o evento informado
-    /// (<paramref name="eventoIdIgnorado"/>). Ordenados por hora ("a confirmar" por último), nome e Id.
+    /// Outros eventos não cancelados da mesma data e hora em que cada membro está escalado (conflito), sem contar o evento
+    /// informado (<paramref name="eventoIdIgnorado"/>). Hora nula (a confirmar) = sem conflito. Ordenados por nome e Id.
     /// </summary>
-    public async Task<ILookup<Guid, EventoResumo>> OutrosEventosAsync(Guid assinanteId, DateOnly data, Guid? eventoIdIgnorado,
+    public async Task<ILookup<Guid, EventoResumo>> OutrosEventosAsync(Guid assinanteId, DateOnly data, TimeOnly? hora, Guid? eventoIdIgnorado,
         IReadOnlyCollection<Guid> membroIds, CancellationToken cancellationToken)
     {
-        if (membroIds.Count == 0) return Enumerable.Empty<EventoResumo>().ToLookup(x => x.Id);
+        if (membroIds.Count == 0 || hora is null) return Enumerable.Empty<EventoResumo>().ToLookup(x => x.Id);
 
         var linhas = await _repEventoMembro.SelectContext().AsNoTracking()
             .Where(x => x.EVM_ASSINANTE_ID == assinanteId &&
                         membroIds.Contains(x.EVM_MEMBRO_ID) &&
                         x.Evento!.EVE_DATA == data &&
+                        x.Evento.EVE_HORA == hora &&
                         x.Evento.EVE_STATUS != StatusEvento.Cancelado &&
                         (eventoIdIgnorado == null || x.EVM_EVENTO_ID != eventoIdIgnorado))
             .OrderBy(x => x.Evento!.EVE_HORA == null).ThenBy(x => x.Evento!.EVE_HORA)
@@ -57,8 +58,8 @@ public class EscalaConsultas(
     }
 
     /// <summary>
-    /// Conflitos no período (datas inclusivas): membros escalados em 2 ou mais eventos não cancelados na mesma data (a hora é ignorada,
-    /// mesma regra do conflito da escala). Um item por membro e dia, ordenado por data, nome do membro e Id; os eventos de cada item
+    /// Conflitos no período (datas inclusivas): membros escalados em 2 ou mais eventos não cancelados na mesma data e hora (hora a
+    /// confirmar não conta; mesma regra do conflito da escala). Um item por membro, dia e hora, ordenado por data, nome do membro e Id; os eventos de cada item
     /// vêm por hora ("a confirmar" por último), nome e Id.
     /// </summary>
     public async Task<List<ConflitoPeriodo>> ConflitosNoPeriodoAsync(Guid assinanteId, DateOnly de, DateOnly ate, CancellationToken cancellationToken)
@@ -66,6 +67,7 @@ public class EscalaConsultas(
         var linhas = await _repEventoMembro.SelectContext().AsNoTracking()
             .Where(x => x.EVM_ASSINANTE_ID == assinanteId &&
                         x.Evento!.EVE_DATA >= de && x.Evento.EVE_DATA <= ate &&
+                        x.Evento.EVE_HORA != null &&
                         x.Evento.EVE_STATUS != StatusEvento.Cancelado)
             .Select(x => new
             {
@@ -85,7 +87,7 @@ public class EscalaConsultas(
             .ToListAsync(cancellationToken);
 
         return linhas
-            .GroupBy(x => (x.EVM_MEMBRO_ID, x.Resumo.EVE_DATA))
+            .GroupBy(x => (x.EVM_MEMBRO_ID, x.Resumo.EVE_DATA, x.Resumo.EVE_HORA))
             .Select(g => new
             {
                 g.Key.EVM_MEMBRO_ID,
@@ -96,7 +98,7 @@ public class EscalaConsultas(
                     .ToList()
             })
             .Where(x => x.Eventos.Count >= 2)
-            .OrderBy(x => x.EVE_DATA).ThenBy(x => x.MembroNome).ThenBy(x => x.EVM_MEMBRO_ID)
+            .OrderBy(x => x.EVE_DATA).ThenBy(x => x.MembroNome).ThenBy(x => x.EVM_MEMBRO_ID).ThenBy(x => x.Eventos[0].EVE_HORA)
             .Select(x => new ConflitoPeriodo(x.EVM_MEMBRO_ID, x.MembroNome, x.EVE_DATA, x.Eventos))
             .ToList();
     }
@@ -105,7 +107,7 @@ public class EscalaConsultas(
     /// Escala do evento (por nome do membro), com os outros eventos da data de cada membro. Com <paramref name="escalaId"/>
     /// devolve só essa linha. Se o próprio evento está Cancelado, <c>OutrosEventos</c> vem vazio (não há conflito).
     /// </summary>
-    public async Task<List<EventoMembroItem>> ListarEscalaAsync(Guid assinanteId, Guid eventoId, DateOnly data,
+    public async Task<List<EventoMembroItem>> ListarEscalaAsync(Guid assinanteId, Guid eventoId, DateOnly data, TimeOnly? hora,
         StatusEvento statusEvento, Guid? escalaId, CancellationToken cancellationToken)
     {
         var query = _repEventoMembro.SelectContext().AsNoTracking()
@@ -130,7 +132,7 @@ public class EscalaConsultas(
         // Evento cancelado não gera conflito para quem está nele
         if (statusEvento == StatusEvento.Cancelado) return itens;
 
-        var outros = await OutrosEventosAsync(assinanteId, data, eventoId,
+        var outros = await OutrosEventosAsync(assinanteId, data, hora, eventoId,
             itens.Select(x => x.EVM_MEMBRO_ID).Distinct().ToList(), cancellationToken);
         foreach (var item in itens) item.OutrosEventos = outros[item.EVM_MEMBRO_ID].ToList();
 
@@ -141,7 +143,7 @@ public class EscalaConsultas(
     /// Membros ativos que ainda não estão na escala do evento, com os outros eventos da data de cada um. Se o próprio evento
     /// está Cancelado, <c>OutrosEventos</c> vem vazio (não há conflito).
     /// </summary>
-    public async Task<List<OpcaoEscalaItem>> ListarOpcoesAsync(Guid assinanteId, Guid eventoId, DateOnly data,
+    public async Task<List<OpcaoEscalaItem>> ListarOpcoesAsync(Guid assinanteId, Guid eventoId, DateOnly data, TimeOnly? hora,
         StatusEvento statusEvento, CancellationToken cancellationToken)
     {
         var jaEscalados = _repEventoMembro.SelectContext().AsNoTracking()
@@ -162,19 +164,19 @@ public class EscalaConsultas(
 
         if (statusEvento == StatusEvento.Cancelado) return itens;
 
-        var outros = await OutrosEventosAsync(assinanteId, data, eventoId,
+        var outros = await OutrosEventosAsync(assinanteId, data, hora, eventoId,
             itens.Select(x => x.Id).ToList(), cancellationToken);
         foreach (var item in itens) item.OutrosEventos = outros[item.Id].ToList();
 
         return itens;
     }
 
-    /// <summary>Visão do dia: todos os eventos da data (inclusive cancelados), membros livres e conflitos.</summary>
+    /// <summary>Visão do dia: todos os eventos da data (inclusive cancelados, na ordem de status da Agenda), membros livres e conflitos.</summary>
     public async Task<DiaResponse> ObterDiaAsync(Guid assinanteId, DateOnly data, CancellationToken cancellationToken)
     {
         var eventos = await _repEvento.SelectContext().AsNoTracking()
             .Where(x => x.EVE_ASSINANTE_ID == assinanteId && x.EVE_DATA == data)
-            .OrderBy(x => x.EVE_HORA == null).ThenBy(x => x.EVE_HORA).ThenBy(x => x.EVE_NOME).ThenBy(x => x.Id)
+            .OrderBy(AgendaConsulta.OrdemStatus).ThenBy(x => x.EVE_HORA == null).ThenBy(x => x.EVE_HORA).ThenBy(x => x.EVE_NOME).ThenBy(x => x.Id)
             .Select(x => new DiaEventoItem
             {
                 Id = x.Id,
@@ -214,10 +216,13 @@ public class EscalaConsultas(
         var canceladas = eventos.Where(e => e.EVE_STATUS == StatusEvento.Cancelado).Select(e => e.Id).ToHashSet();
         var ativas = escala.Where(x => !canceladas.Contains(x.EVM_EVENTO_ID)).ToList();
 
-        var membrosEmConflito = ativas
-            .GroupBy(x => x.EVM_MEMBRO_ID)
+        // Conflito = mesmo membro em 2+ eventos na mesma hora (hora a confirmar não conta): guarda as linhas (membro, evento) em conflito
+        var horaPorEvento = eventos.ToDictionary(e => e.Id, e => e.EVE_HORA);
+        var linhasEmConflito = ativas
+            .Where(x => horaPorEvento[x.EVM_EVENTO_ID] is not null)
+            .GroupBy(x => (x.EVM_MEMBRO_ID, Hora: horaPorEvento[x.EVM_EVENTO_ID]))
             .Where(g => g.Select(x => x.EVM_EVENTO_ID).Distinct().Count() >= 2)
-            .Select(g => g.Key)
+            .SelectMany(g => g.Select(x => (x.EVM_MEMBRO_ID, x.EVM_EVENTO_ID)))
             .ToHashSet();
 
         foreach (var evento in eventos)
@@ -234,7 +239,7 @@ public class EscalaConsultas(
                     MEM_INSTAGRAM = x.MEM_INSTAGRAM,
                     MEM_FUNCAO = x.MEM_FUNCAO,
                     MEM_ATIVO = x.MEM_ATIVO,
-                    EmConflito = !cancelado && membrosEmConflito.Contains(x.EVM_MEMBRO_ID)
+                    EmConflito = !cancelado && linhasEmConflito.Contains((x.EVM_MEMBRO_ID, x.EVM_EVENTO_ID))
                 })
                 .ToList();
         }
@@ -252,7 +257,7 @@ public class EscalaConsultas(
         var ordemEvento = eventos.Select((e, i) => (e.Id, i)).ToDictionary(x => x.Id, x => x.i);
 
         var conflitos = ativas
-            .Where(x => membrosEmConflito.Contains(x.EVM_MEMBRO_ID))
+            .Where(x => linhasEmConflito.Contains((x.EVM_MEMBRO_ID, x.EVM_EVENTO_ID)))
             .GroupBy(x => x.EVM_MEMBRO_ID)
             .Select(g =>
             {
@@ -289,5 +294,5 @@ public class EscalaConsultas(
     }
 }
 
-/// <summary>Membro com 2 ou mais eventos não cancelados na mesma data.</summary>
+/// <summary>Membro com 2 ou mais eventos não cancelados na mesma data e hora.</summary>
 public sealed record ConflitoPeriodo(Guid MembroId, string MembroNome, DateOnly Data, List<EventoResumo> Eventos);

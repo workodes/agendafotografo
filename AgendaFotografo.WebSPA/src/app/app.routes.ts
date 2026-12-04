@@ -44,6 +44,10 @@ const rotasAssinante: Route[] = [
     { path: 'organizadores', data: { titulo: 'Organizadores' }, loadChildren: () => import('app/modules/assinante/organizadores/organizadores.routes') },
     { path: 'checklist-padrao', data: { titulo: 'Checklist padrão' }, loadChildren: () => import('app/modules/assinante/checklist-padrao/checklist-padrao.routes') },
     { path: 'tipos-evento', data: { titulo: 'Tipos de evento' }, loadChildren: () => import('app/modules/assinante/tipos-evento/tipos-evento.routes') },
+    // Plano 25: Grupos da equipe (módulo Candidaturas; sem o módulo vai para "não disponível").
+    { path: 'grupos', canActivate: [ModuloGuard], data: { titulo: 'Grupos', modulo: ModuloPlano.Candidaturas }, loadChildren: () => import('app/modules/assinante/grupos/grupos.routes') },
+    // Plano 25: Vagas (candidatura do membro da equipe); sem guarda de módulo (a API só mostra o que o dono liberou).
+    { path: 'vagas', data: { titulo: 'Vagas' }, loadChildren: () => import('app/modules/shared/vagas/vagas.routes') },
     // Evento de OUTRA equipe em que o coordenador foi escalado (plano 23): detalhe somente leitura, aberto pela Agenda; sem item de menu.
     // Reaproveita o detalhe do Fotógrafo, que escolhe o service pelo perfil da sessão. Só no bloco do Assinante.
     { path: 'escalas', data: { titulo: 'Evento' }, loadChildren: () => import('app/modules/fotografo/escala-detalhe/escala-detalhe.routes') },
@@ -62,6 +66,7 @@ const rotasFotografo: Route[] = [
     { path: 'eventos', pathMatch: 'full', redirectTo: 'agenda' },
     { path: 'eventos/novo', pathMatch: 'full', redirectTo: 'agenda' },
     { path: 'eventos/:id', pathMatch: 'full', redirectTo: 'agenda' },
+    { path: 'vagas', data: { titulo: 'Vagas' }, loadChildren: () => import('app/modules/shared/vagas/vagas.routes') },
     { path: 'escalas', data: { titulo: 'Evento' }, loadChildren: () => import('app/modules/fotografo/escala-detalhe/escala-detalhe.routes') },
 ];
 

@@ -37,7 +37,7 @@
                             <div class="text-xs text-secondary">{{ funcaoRotulo[o.MEM_FUNCAO] }}</div>
                         </div>
                         <span *ngIf="o.OutrosEventos?.length" class="shrink-0 rounded-full bg-amber-100 text-amber-800 px-2 py-0.5 text-xs font-semibold"
-                            [attr.title]="textoOutrosEventos(o.OutrosEventos)">Já escalado no dia</span>
+                            [attr.title]="textoOutrosEventos(o.OutrosEventos)">Já escalado neste horário</span>
                     </div>
                     <div *ngIf="filtradas.length === 0" class="px-3 py-4 text-sm text-secondary text-center">Ninguém encontrado.</div>
                 </div>

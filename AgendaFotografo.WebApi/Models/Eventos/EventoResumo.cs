@@ -2,7 +2,7 @@ using AgendaFotografo.Domain.Enums;
 
 namespace AgendaFotografo.WebApi.Models.Eventos;
 
-/// <summary>Resumo de um evento, usado para mostrar os "outros eventos" do mesmo dia de um membro (conflito).</summary>
+/// <summary>Resumo de um evento, usado para mostrar os "outros eventos" do mesmo dia e hora de um membro (conflito).</summary>
 public class EventoResumo
 {
     public Guid Id { get; set; }

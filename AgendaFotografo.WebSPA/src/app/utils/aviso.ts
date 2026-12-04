@@ -11,6 +11,7 @@ export const AVISO_ICONE: Record<number, string> = {
     [TipoAviso.EventoProximo]: 'heroicons_outline:calendar-days',
     [TipoAviso.ConflitoEscala]: 'heroicons_outline:user-group',
     [TipoAviso.EventosPassadosSemBaixa]: 'heroicons_outline:clipboard-document-check',
+    [TipoAviso.CandidaturasAguardando]: 'heroicons_outline:hand-raised',
 };
 
 export function iconeAviso(aviso: AvisoItem): string {
@@ -40,6 +41,9 @@ export function destinoAviso(aviso: AvisoItem, visaoLiberada = true): DestinoAvi
             return destinoDoDia(aviso.Data, visaoLiberada);
         case TipoAviso.EventosPassadosSemBaixa:
             return { comandos: [PREFIXO, 'agenda'], queryParams: mesDaData(aviso.Data) ? { mes: mesDaData(aviso.Data) } : undefined };
+        case TipoAviso.CandidaturasAguardando:
+            // Um evento: a ficha (seção Candidaturas). Vários: a Agenda no dia do mais próximo.
+            return aviso.EventoId ? { comandos: [PREFIXO, 'eventos', aviso.EventoId] } : destinoDoDia(aviso.Data, false);
         default:
             return { comandos: [PREFIXO, 'inicio'] };
     }

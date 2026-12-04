@@ -9,6 +9,7 @@ export enum ModuloPlano {
     Avisos = 5,
     Assistente = 6,
     Financeiro = 7,
+    Candidaturas = 8,
 }
 
 // Mesmos nomes do [Description] do C#: a API monta o 403 com eles ("<Nome> não está disponível no seu plano.").
@@ -19,6 +20,7 @@ export const MODULO_PLANO_ROTULO: Record<number, string> = {
     [ModuloPlano.Avisos]: 'Avisos',
     [ModuloPlano.Assistente]: 'Assistente',
     [ModuloPlano.Financeiro]: 'Financeiro',
+    [ModuloPlano.Candidaturas]: 'Candidaturas',
 };
 
 // Ícone (heroicons_outline) de cada módulo nos cartões da ficha do plano. Módulo sem ícone usa o genérico.
@@ -29,6 +31,7 @@ export const MODULO_PLANO_ICONE: Record<number, string> = {
     [ModuloPlano.Avisos]: 'heroicons_outline:bell',
     [ModuloPlano.Assistente]: 'heroicons_outline:sparkles',
     [ModuloPlano.Financeiro]: 'heroicons_outline:banknotes',
+    [ModuloPlano.Candidaturas]: 'heroicons_outline:hand-raised',
 };
 
 /** Texto padrão do 403 de módulo: "<Nome> não está disponível no seu plano." */

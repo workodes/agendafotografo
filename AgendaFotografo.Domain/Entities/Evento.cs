@@ -42,4 +42,17 @@ public class Evento : BaseEntity
 
     /// <summary>Notas internas (só o assinante vê).</summary>
     public string? EVE_NOTAS_INTERNAS { get; set; }
+
+    // Candidaturas (plano 25): gravadas só por Evento/AtualizarCandidatura; fora do EventoModel, do Aplicar e do EventoListItem.
+    /// <summary>Candidaturas abertas para a equipe.</summary>
+    public bool EVE_CANDIDATURA_ABERTA { get; set; }
+
+    /// <summary>false = toda a equipe (membros com função Fotógrafo); true = só os grupos de EVENTOXGRUPO.</summary>
+    public bool EVE_CANDIDATURA_SO_GRUPOS { get; set; }
+
+    /// <summary>Último dia para se candidatar (opcional).</summary>
+    public DateOnly? EVE_CANDIDATURA_PRAZO { get; set; }
+
+    /// <summary>Número de vagas (opcional, só informativo).</summary>
+    public int? EVE_CANDIDATURA_VAGAS { get; set; }
 }
