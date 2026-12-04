@@ -1,6 +1,13 @@
 <app-qc-auth-shell layout="dividido" [titulo]="tituloCartao" [subtitulo]="subtituloCartao"
     tituloArte="Bem-vindo de volta à sua" destaqueArte="agenda" notaArte="oi! bora ver quem clica hoje?"
     widgetArte="Sáb, 14/03 · 3 provas" widgetDetalheArte="7 fotógrafos">
+    <!-- Plano 27: aviso de sucesso depois da troca de plano (só na tela de acesso, nunca nas etapas do código) -->
+    <div *ngIf="avisoPlano && etapa === 'abas'" role="status"
+        class="mb-4 flex items-start gap-2 rounded-lg border border-green-300 bg-green-50 px-3 py-2 text-sm font-medium text-green-900">
+        <mat-icon class="icon-size-5 shrink-0 text-green-700" [svgIcon]="'heroicons_solid:check-circle'"></mat-icon>
+        <span>{{ avisoPlano }}</span>
+    </div>
+
     <!-- Alerta de erro (ícone + texto, não só cor) -->
     <div *ngIf="showAlert" role="alert" [@shake]="alert.type === 'error'"
         class="mb-4 flex items-start gap-2 rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-sm font-medium text-red-800">

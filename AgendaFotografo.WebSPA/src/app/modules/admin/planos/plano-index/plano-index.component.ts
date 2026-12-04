@@ -18,6 +18,7 @@ import { Subject, Subscription, debounceTime, distinctUntilChanged, filter, take
 import { ModulosCatalogo } from 'app/models/DTOs/responses/ModulosCatalogo';
 import { PlanoListItem } from 'app/models/DTOs/responses/PlanoListItem';
 import { RECORRENCIA_PLANO_ROTULO, RECORRENCIA_PLANO_SUFIXO } from 'app/models/enums/RecorrenciaPlano';
+import { TIPO_PLANO_ROTULO, TipoPlano } from 'app/models/enums/TipoPlano';
 import { PaginatedResponse } from 'app/models/PaginatedResponse';
 import { FiltroBotaoComponent } from 'app/modules/shared/components/filtro-painel/filtro-botao.component';
 import { FiltroPainelComponent } from 'app/modules/shared/components/filtro-painel/filtro-painel.component';
@@ -61,8 +62,10 @@ export class PlanoIndexComponent implements OnInit, AfterViewInit, OnDestroy {
     filtroAberto = false;
 
     dataSource = new MatTableDataSource<PlanoListItem>([]);
-    displayedColumns: string[] = ['PLA_NOME', 'PLA_VALOR', 'QtdModulos', 'QtdAssinantes', 'PLA_ATIVO', 'Acoes'];
+    displayedColumns: string[] = ['PLA_NOME', 'PLA_TIPO', 'PLA_VALOR', 'QtdModulos', 'QtdAssinantes', 'PLA_ATIVO', 'Acoes'];
     readonly recorrenciaRotulo = RECORRENCIA_PLANO_ROTULO;
+    readonly tipoRotulo = TIPO_PLANO_ROTULO;
+    readonly tipoOrganizador = TipoPlano.Organizador;
     readonly recorrenciaSufixo = RECORRENCIA_PLANO_SUFIXO;
     readonly formatarMoeda = formatarMoeda;
     /** Total de módulos liberáveis do catálogo (o "M" de "N de M"). */

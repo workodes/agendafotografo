@@ -10,7 +10,6 @@ using AgendaFotografo.WebApi.Models.Assinantes;
 using AgendaFotografo.WebApi.Services.Assinantes;
 using AgendaFotografo.WebApi.Services.CurrentUser;
 using AgendaFotografo.WebApi.Services.Security;
-using AgendaFotografo.WebApi.Services.TiposEvento;
 using AgendaFotografo.WebApi.Validators.Assinante;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
@@ -32,7 +31,7 @@ public class AssinanteController(
     SessaoUsuarioCache sessaoCache,
     ICurrentUser currentUser,
     AssinanteCadastro cadastro,
-    TipoEventoPadrao tipoEventoPadrao,
+    AssinantePlanoTroca planoTroca,
     ILogger<AssinanteController> logger) : AgendaFotografoController
 {
     private readonly IBaseRepository<Assinante> _repAssinante = repAssinante;
@@ -42,7 +41,7 @@ public class AssinanteController(
     private readonly SessaoUsuarioCache _sessaoCache = sessaoCache;
     private readonly ICurrentUser _currentUser = currentUser;
     private readonly AssinanteCadastro _cadastro = cadastro;
-    private readonly TipoEventoPadrao _tipoEventoPadrao = tipoEventoPadrao;
+    private readonly AssinantePlanoTroca _planoTroca = planoTroca;
     private readonly ILogger<AssinanteController> _logger = logger;
 
     private const int PageSizeMaximo = 100;
@@ -464,20 +463,12 @@ public class AssinanteController(
                 assinante.ASS_TESTE_ATE = null; // Gratuito não tem teste (plano 21)
 
                 foreach (var usuario in usuarios)
-                    await TrocarRoleAsync(usuario, RoleNames.Assinante, RoleNames.Fotografo);
+                    await _planoTroca.TrocarRoleAsync(usuario, RoleNames.Assinante, RoleNames.Fotografo);
             }
             else
             {
-                assinante.ASS_TIPO = TipoAssinante.Coordenador;
-                assinante.ASS_PLANO_ID = plano.Id;
-                // ASS_TESTE_ATE não muda: o Admin dá teste pela ficha
-
-                foreach (var usuario in usuarios)
-                    await TrocarRoleAsync(usuario, RoleNames.Fotografo, RoleNames.Assinante);
-
-                // Conta com plano cria eventos: precisa dos tipos de evento padrão (só se não tiver nenhum, ativo ou não)
-                if (!await _db.TiposEvento.AnyAsync(t => t.TPE_ASSINANTE_ID == assinante.Id, cancellationToken))
-                    await _tipoEventoPadrao.CriarPadroesAsync(assinante.Id, cancellationToken);
+                // Tipo, plano, role e tipos de evento padrão (ponto único, plano 27). ASS_TESTE_ATE não muda: o Admin dá teste pela ficha
+                await _planoTroca.PassarParaPlanoComContaAsync(assinante, usuarios, plano, cancellationToken);
             }
 
             await _unitOfWork.SaveChangesAsync(cancellationToken);
@@ -496,21 +487,6 @@ public class AssinanteController(
         {
             await _unitOfWork.RollbackAsync(cancellationToken);
             return BadRequest(ErrorHelper.Seguro(ex, _logger));
-        }
-    }
-
-    /// <summary>Tira a role antiga (se tiver) e dá a nova (se ainda não tiver). Falha do Identity = exceção (a transação é desfeita).</summary>
-    private async Task TrocarRoleAsync(Usuario usuario, string roleAntiga, string roleNova)
-    {
-        if (await _userManager.IsInRoleAsync(usuario, roleAntiga))
-        {
-            var removeu = await _userManager.RemoveFromRoleAsync(usuario, roleAntiga);
-            if (!removeu.Succeeded) throw new Exception("Não foi possível alterar o perfil do usuário de acesso.");
-        }
-        if (!await _userManager.IsInRoleAsync(usuario, roleNova))
-        {
-            var deu = await _userManager.AddToRoleAsync(usuario, roleNova);
-            if (!deu.Succeeded) throw new Exception("Não foi possível alterar o perfil do usuário de acesso.");
         }
     }
 

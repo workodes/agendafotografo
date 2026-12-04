@@ -18,6 +18,7 @@ import { ChatService } from 'app/services/chat.service';
 import { AvisosComponent } from 'app/layout/common/avisos/avisos.component';
 import { BuscaGlobalComponent } from 'app/layout/common/busca-global/busca-global.component';
 import { FecharComEscDirective } from 'app/modules/shared/directives/fechar-com-esc.directive';
+import { MenuCadeadoAcessivelDirective } from 'app/modules/shared/directives/menu-cadeado-acessivel.directive';
 import { ROLE_NAMES } from 'app/core/constants/RoleNames';
 import { PlanoModuloService } from 'app/core/services/plano-modulo.service';
 import { ModuloPlano } from 'app/models/enums/ModuloPlano';
@@ -29,7 +30,7 @@ import { Subject, filter, takeUntil } from 'rxjs';
     styleUrls    : ['./modern-component.scss'],
     encapsulation: ViewEncapsulation.None,
     standalone   : true,
-    imports      : [FuseLoadingBarComponent, RouterModule, NgIf, NgClass, AssistenteComponent, FuseVerticalNavigationComponent, FuseHorizontalNavigationComponent, MatButtonModule, MatIconModule, UserComponent, AvisosComponent, BuscaGlobalComponent, RouterOutlet, FecharComEscDirective],
+    imports      : [FuseLoadingBarComponent, RouterModule, NgIf, NgClass, AssistenteComponent, FuseVerticalNavigationComponent, FuseHorizontalNavigationComponent, MatButtonModule, MatIconModule, UserComponent, AvisosComponent, BuscaGlobalComponent, RouterOutlet, FecharComEscDirective, MenuCadeadoAcessivelDirective],
 })
 export class ModernLayoutComponent implements OnInit, OnDestroy
 {

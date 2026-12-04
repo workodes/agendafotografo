@@ -13,6 +13,7 @@ public class PlanoValidator : AbstractValidator<PlanoModel>
             .MaximumLength(100).WithMessage("Nome deve ter no máximo 100 caracteres");
         RuleFor(x => x.PLA_VALOR).ValorEmReaisOuZero();
         RuleFor(x => x.PLA_RECORRENCIA).IsInEnum().WithMessage("Recorrência inválida");
+        RuleFor(x => x.PLA_TIPO).IsInEnum().WithMessage("Tipo do plano inválido");
         RuleFor(x => x.PLA_DESCRICAO).MaximumLength(300).WithMessage("Descrição deve ter no máximo 300 caracteres");
         RuleFor(x => x.PLA_ORDEM).InclusiveBetween(0, 999).WithMessage("Ordem deve estar entre 0 e 999");
 

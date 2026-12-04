@@ -51,6 +51,13 @@ export const environment = {
         vitrine: `${baseUrl}/Plano/Vitrine`,
     },
 
+    // Plano 27: upgrade da conta Gratuito (só a role Fotografo): planos Individuais da oferta, módulos com cadeado e a troca.
+    UpgradePlano: {
+        planos: `${baseUrl}/UpgradePlano/Planos`,
+        modulos: `${baseUrl}/UpgradePlano/Modulos`,
+        trocar: `${baseUrl}/UpgradePlano/Trocar`,
+    },
+
     Membro: {
         listar: `${baseUrl}/Membro/Listar`,
         obter: `${baseUrl}/Membro/Obter`,

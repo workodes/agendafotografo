@@ -42,6 +42,8 @@
                                         <div class="truncate font-medium" [attr.title]="p.PLA_NOME">{{ p.PLA_NOME }}</div>
                                         <!-- No celular o valor desce para baixo do nome -->
                                         <div class="truncate text-xs text-secondary sm:hidden">{{ valor(p) }}</div>
+                                        <!-- Plano 27: abaixo de sm o tipo também desce para baixo do nome (a coluna Tipo some) -->
+                                        <div class="truncate text-xs text-secondary sm:hidden">Tipo: {{ tipoRotulo[p.PLA_TIPO] ?? '-' }}</div>
                                         <span *ngIf="p.PadraoAutocadastro"
                                             class="mt-1 leading-none rounded-full px-2 py-1 text-[11px] font-semibold inline-flex items-center whitespace-nowrap bg-primary-100 text-primary-800"
                                             title="Plano de quem se cadastra pela tela de cadastro como coordenador">
@@ -52,6 +54,16 @@
                                             class="mt-1 leading-none rounded-full px-2 py-1 text-[11px] font-semibold inline-flex items-center whitespace-nowrap bg-gray-200 text-gray-800"
                                             title="Conta de fotógrafo grátis: só vê a agenda dos eventos em que for escalada">
                                             Gratuito
+                                        </span>
+                                    </td>
+                                </ng-container>
+
+                                <ng-container matColumnDef="PLA_TIPO">
+                                    <th mat-header-cell *matHeaderCellDef class="text-left hidden sm:table-cell">Tipo</th>
+                                    <td mat-cell *matCellDef="let p" class="whitespace-nowrap hidden sm:table-cell">
+                                        <span class="leading-none rounded-full px-3 py-1.5 text-xs font-semibold inline-flex items-center"
+                                            [ngClass]="p.PLA_TIPO === tipoOrganizador ? 'bg-accent-100 text-accent-800' : 'bg-primary-100 text-primary-800'">
+                                            {{ tipoRotulo[p.PLA_TIPO] ?? '-' }}
                                         </span>
                                     </td>
                                 </ng-container>
@@ -67,8 +79,8 @@
                                 <ng-container matColumnDef="QtdModulos">
                                     <th mat-header-cell *matHeaderCellDef class="text-left hidden md:table-cell">Módulos</th>
                                     <td mat-cell *matCellDef="let p" class="whitespace-nowrap hidden md:table-cell">
-                                        <!-- Plano 26: no Gratuito os módulos não se aplicam -->
-                                        <span *ngIf="p.PlanoGratuito; else qtdModulos" class="text-secondary">Não se aplica</span>
+                                        <!-- Plano 27: no Gratuito, os módulos marcados aparecem no menu com cadeado -->
+                                        <span *ngIf="p.PlanoGratuito; else qtdModulos" class="text-secondary">{{ p.QtdModulos }} no menu</span>
                                         <ng-template #qtdModulos>{{ p.QtdModulos }} de {{ totalModulos }}</ng-template>
                                     </td>
                                 </ng-container>

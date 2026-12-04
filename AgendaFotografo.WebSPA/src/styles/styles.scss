@@ -213,6 +213,37 @@ fuse-horizontal-navigation.menu-horizontal fuse-horizontal-navigation-branch-ite
     }
 }
 
+/*
+ * Itens do menu com cadeado do Gratuito (plano 27; classe `menu-cadeado-item` no wrapper, pelo NavigationService).
+ * Título esmaecido mas legível: #78716C sobre branco = 4,8:1; na gaveta marrom, #D6BFAE sobre #431407 = ~9:1.
+ * Foco visível (o item ganha tabindex pela MenuCadeadoAcessivelDirective).
+ */
+fuse-horizontal-navigation.menu-horizontal .fuse-horizontal-navigation-wrapper fuse-horizontal-navigation-basic-item .fuse-horizontal-navigation-item-wrapper.menu-cadeado-item {
+    .fuse-horizontal-navigation-item {
+        cursor: pointer;
+        color: #78716c;
+
+        &:focus-visible {
+            outline: 3px solid #7c2d12;
+            outline-offset: -3px;
+            border-radius: 12px;
+        }
+    }
+
+    .fuse-horizontal-navigation-item-title {
+        color: #78716c !important;
+    }
+}
+
+fuse-vertical-navigation.gaveta-marrom .fuse-vertical-navigation-item-wrapper.menu-cadeado-item .fuse-vertical-navigation-item {
+    cursor: pointer;
+
+    .fuse-vertical-navigation-item-icon,
+    .fuse-vertical-navigation-item-title {
+        color: #d6bfae !important;
+    }
+}
+
 /* Dropdown do submenu (painel do mat-menu) */
 .fuse-horizontal-navigation-menu-panel.mat-mdc-menu-panel {
     margin-top: 6px;

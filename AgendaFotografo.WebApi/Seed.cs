@@ -84,7 +84,8 @@ public class Seed(RoleManager<IdentityRole> roleManager, UserManager<Usuario> us
     /// que já existe não é renomeado, reordenado nem tem os módulos alterados (o Admin manda; módulo novo não é ligado sozinho). Depois:
     /// toda conta com plano (ASS_TIPO = 1) sem plano recebe o "Organizador completo"; toda conta Gratuito (ASS_TIPO = 2) fora do plano
     /// Gratuito passa para ele (invariante do plano 26); e o plano do autocadastro volta para a vitrine se estiver fora dela. Um único
-    /// SaveChanges; o log traz só quantidades.
+    /// SaveChanges; o log traz só quantidades. Plano 27: os planos nascem tipados (Gratuito e Fotógrafo pago = Individual, Organizador
+    /// completo = Organizador) e plano com PLA_TIPO = 0 recebe o tipo (só o Gratuito já tipado é corrigido, para Individual).
     /// </summary>
     private async Task GarantirPlanosPadraoAsync()
     {
@@ -94,17 +95,17 @@ public class Seed(RoleManager<IdentityRole> roleManager, UserManager<Usuario> us
         var planosCriados = 0;
         if (!existentes.Contains(PlanosPadrao.GratuitoId))
         {
-            AdicionarPlano(PlanosPadrao.GratuitoId, PlanosPadrao.GratuitoNome, 1, false, []);
+            AdicionarPlano(PlanosPadrao.GratuitoId, PlanosPadrao.GratuitoNome, TipoPlano.Individual, 1, false, []);
             planosCriados++;
         }
         if (!existentes.Contains(PlanosPadrao.FotografoId))
         {
-            AdicionarPlano(PlanosPadrao.FotografoId, PlanosPadrao.FotografoNome, 2, false, [ModuloPlano.VisaoSemana]);
+            AdicionarPlano(PlanosPadrao.FotografoId, PlanosPadrao.FotografoNome, TipoPlano.Individual, 2, false, [ModuloPlano.VisaoSemana]);
             planosCriados++;
         }
         if (!existentes.Contains(PlanosPadrao.CoordenadorCompletoId))
         {
-            AdicionarPlano(PlanosPadrao.CoordenadorCompletoId, PlanosPadrao.CoordenadorCompletoNome, 3, true, Enum.GetValues<ModuloPlano>());
+            AdicionarPlano(PlanosPadrao.CoordenadorCompletoId, PlanosPadrao.CoordenadorCompletoNome, TipoPlano.Organizador, 3, true, Enum.GetValues<ModuloPlano>());
             planosCriados++;
         }
 
@@ -128,16 +129,34 @@ public class Seed(RoleManager<IdentityRole> roleManager, UserManager<Usuario> us
         foreach (var plano in autocadastroForaDaVitrine)
             plano.PLA_MOSTRAR_LANDING = true;
 
+        // Plano 27: planos sem tipo (PLA_TIPO = 0, linhas anteriores à migration PlanoTipo) recebem Individual (Gratuito e Fotógrafo pago,
+        // pelo Id) ou Organizador (os demais). Plano já tipado nunca é reescrito; a única exceção é o Gratuito, sempre Individual.
+        // Não mexe em módulos de nenhum plano (D6).
+        var planosSemTipo = await db.Planos.Where(p => (int)p.PLA_TIPO == 0).ToListAsync();
+        foreach (var plano in planosSemTipo)
+            plano.PLA_TIPO = plano.Id == PlanosPadrao.GratuitoId || plano.Id == PlanosPadrao.FotografoId
+                ? TipoPlano.Individual
+                : TipoPlano.Organizador;
+
+        var gratuitoForaDeIndividual = await db.Planos
+            .Where(p => p.Id == PlanosPadrao.GratuitoId && (int)p.PLA_TIPO != 0 && p.PLA_TIPO != TipoPlano.Individual)
+            .ToListAsync();
+        foreach (var plano in gratuitoForaDeIndividual)
+            plano.PLA_TIPO = TipoPlano.Individual;
+
         // Um único SaveChanges: os planos são inseridos antes das contas que apontam para eles (o EF ordena pela FK)
-        if (planosCriados > 0 || semPlano.Count > 0 || gratuitosForaDoPlano.Count > 0 || autocadastroForaDaVitrine.Count > 0)
+        if (planosCriados > 0 || semPlano.Count > 0 || gratuitosForaDoPlano.Count > 0 || autocadastroForaDaVitrine.Count > 0
+            || planosSemTipo.Count > 0 || gratuitoForaDeIndividual.Count > 0)
             await db.SaveChangesAsync();
 
         logger.LogInformation("Planos padrão criados: {Planos}. Contas com plano colocadas no plano padrão: {Assinantes}. " +
-            "Contas Gratuito ligadas ao plano Gratuito: {Gratuitos}. Plano do autocadastro devolvido à vitrine: {Vitrine}.",
-            planosCriados, semPlano.Count, gratuitosForaDoPlano.Count, autocadastroForaDaVitrine.Count);
+            "Contas Gratuito ligadas ao plano Gratuito: {Gratuitos}. Plano do autocadastro devolvido à vitrine: {Vitrine}. " +
+            "Planos tipados: {Tipados}. Gratuito corrigido para Individual: {GratuitoCorrigido}.",
+            planosCriados, semPlano.Count, gratuitosForaDoPlano.Count, autocadastroForaDaVitrine.Count,
+            planosSemTipo.Count, gratuitoForaDeIndividual.Count);
     }
 
-    private void AdicionarPlano(Guid id, string nome, int ordem, bool destaque, IEnumerable<ModuloPlano> modulos)
+    private void AdicionarPlano(Guid id, string nome, TipoPlano tipo, int ordem, bool destaque, IEnumerable<ModuloPlano> modulos)
     {
         db.Planos.Add(new Plano
         {
@@ -145,6 +164,7 @@ public class Seed(RoleManager<IdentityRole> roleManager, UserManager<Usuario> us
             PLA_NOME = nome,
             PLA_VALOR = 0m,
             PLA_RECORRENCIA = RecorrenciaPlano.Mensal,
+            PLA_TIPO = tipo,
             PLA_ATIVO = true,
             PLA_MOSTRAR_LANDING = true,
             PLA_ORDEM = ordem,

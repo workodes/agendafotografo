@@ -12,6 +12,7 @@ import { NgxMaskDirective, provideNgxMask } from 'ngx-mask';
 import { Subject, takeUntil } from 'rxjs';
 import { AuthService, ResultadoAcesso } from 'app/core/auth/auth.service';
 import { GoogleIdentityService } from 'app/core/auth/google-identity.service';
+import { CHAVE_PLANO_ALTERADO } from 'app/core/auth/plano-alterado';
 import { QcAuthShellComponent } from 'app/shared/auth-shell/qc-auth-shell.component';
 import { VitrinePlano } from 'app/models/DTOs/responses/VitrinePlano';
 import { PlanoService } from 'app/services/plano.service';
@@ -69,6 +70,8 @@ const MSG_PLANO_INDISPONIVEL = 'Este plano não está disponível. Escolha outro
 export class AuthSignInComponent implements OnInit, OnDestroy {
     alert: { type: FuseAlertType; message: string } = { type: 'success', message: '' };
     showAlert = false;
+    // Plano 27: aviso de sucesso depois da troca de plano da conta Gratuito (lido do sessionStorage uma única vez).
+    avisoPlano = '';
 
     aba: Aba = 'entrar';
     etapa: Etapa = 'abas';
@@ -180,6 +183,10 @@ export class AuthSignInComponent implements OnInit, OnDestroy {
         this._title.setTitle('Agenda Fotógrafos | QuemClica');
 
         this.aba = this.route.snapshot.data['aba'] === 'cadastro' ? 'cadastro' : 'entrar';
+
+        // Plano 27: o modal de upgrade deixa o nome do plano no sessionStorage antes de levar ao /sign-in. Lê e APAGA a chave
+        // (o aviso aparece uma vez só, nem no F5 seguinte). Só o nome do plano; qualquer outra coisa na chave é ignorada.
+        this.avisoPlano = this.lerAvisoPlano();
 
         // Atalhos do aviso de e-mail repetido: o `state` leva só o e-mail (nunca senha nem código) e é apagado após a leitura.
         const estado = (history.state ?? {}) as { email?: string; etapa?: string };
@@ -583,6 +590,7 @@ export class AuthSignInComponent implements OnInit, OnDestroy {
     // ----- Auxiliares -----
     private iniciar(): void {
         this.ocupado = true;
+        this.avisoPlano = '';
         this.showAlert = false;
         this.emailDuplicado = false;
     }
@@ -597,6 +605,16 @@ export class AuthSignInComponent implements OnInit, OnDestroy {
         this.alert = { type: 'error', message: (typeof error?.error === 'string' && error.error) || padrao };
         this.showAlert = true;
         this._cdr.markForCheck();
+    }
+
+    private lerAvisoPlano(): string {
+        try {
+            const nome = (sessionStorage.getItem(CHAVE_PLANO_ALTERADO) ?? '').trim();
+            sessionStorage.removeItem(CHAVE_PLANO_ALTERADO);
+            return nome ? `Plano alterado para ${nome}. Entre de novo para usar o novo plano.` : '';
+        } catch {
+            return '';
+        }
     }
 
     private digitos(valor: string | null | undefined): string {

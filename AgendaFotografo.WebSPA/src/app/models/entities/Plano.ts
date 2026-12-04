@@ -8,17 +8,22 @@ export class Plano {
     PLA_VALOR: number;
     /** RecorrenciaPlano: 1 Mensal, 2 Anual. */
     PLA_RECORRENCIA: number;
+    /** TipoPlano (plano 27): 1 Individual, 2 Organizador. Obrigatório; no Gratuito é sempre 1. */
+    PLA_TIPO: number;
     PLA_MOSTRAR_LANDING: boolean;
     PLA_DESCRICAO?: string | null;
     PLA_ORDEM: number;
     PLA_DESTAQUE: boolean;
-    /** Módulos liberados (linha presente = liberado). Lista vazia é válida (só a base). */
+    /**
+     * Módulos liberados (linha presente = liberado). Lista vazia é válida (só a base).
+     * Plano 27: no Gratuito, marcado = aparece no menu da conta Gratuito com cadeado (não libera o uso; PLM_TEXTO_LANDING sempre null).
+     */
     Modulos: PlanoModuloItem[];
     PLA_ATIVO?: boolean;
     QtdAssinantes?: number;
     /** Plano do autocadastro ("Organizador completo"): não pode ser excluído nem inativado e sempre aparece na vitrine (plano 26). */
     PadraoAutocadastro?: boolean;
-    /** Plano 26: o plano Gratuito (não é excluído nem inativado, valor sempre 0; os Modulos enviados são ignorados). */
+    /** Plano 26: o plano Gratuito (não é excluído nem inativado, valor sempre 0, tipo sempre Individual). */
     PlanoGratuito?: boolean;
 }
 

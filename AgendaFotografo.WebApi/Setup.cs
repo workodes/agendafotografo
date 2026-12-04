@@ -195,6 +195,7 @@ public static class Setup
         services.AddScoped<AgendaFotografo.WebApi.Services.Escalas.EscalaFotografoConsultas>();
         services.AddScoped<IAssinanteInicializacao, AssinanteInicializacao>();
         services.AddScoped<AssinanteCadastro>();
+        services.AddScoped<AssinantePlanoTroca>();
         services.AddScoped<TipoEventoPadrao>();
         services.AddScoped<EscalaConsultas>();
         services.AddScoped<VagaConsultas>();

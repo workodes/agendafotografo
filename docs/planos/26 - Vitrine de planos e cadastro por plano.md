@@ -3,6 +3,7 @@
 - Data: 04/12/2026
 - Commit de partida: e2cd629
 - Status: Concluído (revisão rodada 1 aprovada sem ajustes, 5 Menores; testes no navegador dispensados pelo colaborador)
+- **Nota (04/12/2026):** no plano 27 (`27 - Tipo de plano e upgrade do Gratuito.md`) os módulos marcados no plano Gratuito deixaram de ser ignorados: viram item com cadeado no menu da conta Gratuito (e abrem o modal de venda dos planos Individuais), sem liberar o uso do módulo.
 
 ## 1. Plano (engenheiro)
 

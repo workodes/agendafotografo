@@ -34,6 +34,30 @@ export const MODULO_PLANO_ICONE: Record<number, string> = {
     [ModuloPlano.Candidaturas]: 'heroicons_outline:hand-raised',
 };
 
+// Textos de venda do modal de upgrade da conta Gratuito (plano 27, D7). Sem preço escrito: valor e dias vêm da API.
+// Módulo novo sem texto aqui usa o genérico (MODULO_PLANO_VENDA_GENERICO).
+export const MODULO_PLANO_VENDA: Record<number, string> = {
+    [ModuloPlano.Inicio]: 'Um painel com os números do mês, para ver como está a sua agenda num relance.',
+    [ModuloPlano.VisaoSemana]: 'Veja a semana inteira de uma vez: quem está livre e quem está em conflito.',
+    [ModuloPlano.LinkPublico]: 'Compartilhe a ficha do evento por um link protegido por um código de 4 números.',
+    [ModuloPlano.Avisos]: 'O sino avisa o que pede a sua atenção, sem você precisar procurar.',
+    [ModuloPlano.Assistente]: 'Cole a mensagem do WhatsApp ou envie o flyer e o evento é montado para você conferir.',
+    [ModuloPlano.Financeiro]: 'Controle receitas, despesas e gastos fixos, que viram despesa sozinhos todo mês.',
+    [ModuloPlano.Candidaturas]: 'Abra vagas nos eventos: a equipe se candidata e você escolhe quem escala.',
+};
+
+export const MODULO_PLANO_VENDA_GENERICO = 'Recurso disponível nos planos pagos do quemclica.';
+
+/** Nome do módulo para o menu e o modal (módulo que o SPA ainda não conhece vira um nome genérico). */
+export function rotuloDoModulo(modulo: number): string {
+    return MODULO_PLANO_ROTULO[modulo] ?? 'Recurso dos planos pagos';
+}
+
+/** Texto de venda do módulo, ou o genérico. */
+export function textoVendaModulo(modulo: number): string {
+    return MODULO_PLANO_VENDA[modulo] ?? MODULO_PLANO_VENDA_GENERICO;
+}
+
 /** Texto padrão do 403 de módulo: "<Nome> não está disponível no seu plano." */
 export const SUFIXO_BLOQUEIO_MODULO = ' não está disponível no seu plano.';
 

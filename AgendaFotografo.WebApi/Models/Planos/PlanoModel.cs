@@ -3,7 +3,7 @@ using AgendaFotografo.Domain.Enums;
 namespace AgendaFotografo.WebApi.Models.Planos;
 
 /// <summary>
-/// Ficha do plano (entrada e saída; plano 24). Nomes C# exatos no JSON. Na entrada são lidos Id, PLA_NOME, PLA_VALOR, PLA_RECORRENCIA,
+/// Ficha do plano (entrada e saída; plano 24). Nomes C# exatos no JSON. Na entrada são lidos Id, PLA_NOME, PLA_VALOR, PLA_RECORRENCIA, PLA_TIPO,
 /// PLA_MOSTRAR_LANDING, PLA_DESCRICAO, PLA_ORDEM, PLA_DESTAQUE e Modulos; PLA_ATIVO, QtdAssinantes, PadraoAutocadastro e PlanoGratuito são só de saída.
 /// CreatedAt/UpdatedAt nunca saem.
 /// </summary>
@@ -15,6 +15,9 @@ public class PlanoModel
     /// <summary>Valor em reais (0 a 99.999.999,99, até 2 casas), só exibição.</summary>
     public decimal PLA_VALOR { get; set; }
     public RecorrenciaPlano PLA_RECORRENCIA { get; set; } = RecorrenciaPlano.Mensal;
+
+    /// <summary>Tipo do plano (plano 27; 1 Individual, 2 Organizador; entrada e saída). O Gratuito é sempre Individual.</summary>
+    public TipoPlano PLA_TIPO { get; set; }
 
     // Vitrine na landing (ainda não exibida)
     public bool PLA_MOSTRAR_LANDING { get; set; }
@@ -35,7 +38,7 @@ public class PlanoModel
     public bool PadraoAutocadastro { get; set; }
 
     /// <summary>
-    /// Verdadeiro no plano Gratuito (plano 26): não pode ser excluído nem inativado, o valor é sempre 0 e os módulos são ignorados.
+    /// Verdadeiro no plano Gratuito (plano 26): não pode ser excluído nem inativado, o valor é sempre 0, o tipo é sempre Individual e os módulos marcados aparecem no menu com cadeado (plano 27).
     /// </summary>
     public bool PlanoGratuito { get; set; }
 }

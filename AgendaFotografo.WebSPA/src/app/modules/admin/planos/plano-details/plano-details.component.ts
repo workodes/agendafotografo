@@ -16,6 +16,7 @@ import { Observable, Subject, takeUntil } from 'rxjs';
 import { ModuloCatalogoItem, ModulosCatalogo } from 'app/models/DTOs/responses/ModulosCatalogo';
 import { Plano } from 'app/models/entities/Plano';
 import { RECORRENCIA_PLANO, RecorrenciaPlano } from 'app/models/enums/RecorrenciaPlano';
+import { TIPO_PLANO, TipoPlano } from 'app/models/enums/TipoPlano';
 import { PlanoService } from 'app/services/plano.service';
 import { mensagemErro } from 'app/utils/mensagem-erro';
 import { lerValor } from 'app/utils/moeda';
@@ -38,8 +39,10 @@ function valorPlanoValido(c: AbstractControl): ValidationErrors | null {
 
 // Ficha do plano (Admin, plano 24), aberta no MatDrawer da lista: nome, valor, recorrência, os módulos liberados (cartões) e a
 // seção recolhida "Vitrine na landing". Inativar/Ativar e Excluir à esquerda do rodapé.
-// Plano 26: no Gratuito, nota no lugar dos módulos, valor travado em 0 e sem Inativar/Excluir; no plano do autocadastro,
-// "Mostrar na landing" fica marcado e travado (a API recusa desligar).
+// Plano 26: no Gratuito, valor travado em 0 e sem Inativar/Excluir; no plano do autocadastro, "Mostrar na landing" fica marcado e
+// travado (a API recusa desligar).
+// Plano 27: select "Tipo" (Individual/Organizador, obrigatório, sem valor padrão no Novo; travado em Individual no Gratuito) e, no
+// Gratuito, os módulos voltam em modo "vitrine" (marcado = aparece no menu da conta Gratuito com cadeado, sem liberar o uso).
 @Component({
     standalone: true,
     selector: 'plano-details',
@@ -64,6 +67,7 @@ export class PlanoDetailsComponent implements OnInit, OnDestroy {
     modulos: number[] = [];
     vitrineAberta = false;
     readonly recorrencias = RECORRENCIA_PLANO;
+    readonly tipos = TIPO_PLANO;
     salvando = false;
     acaoEmAndamento = false;
     private _destroy$ = new Subject<void>();
@@ -96,7 +100,7 @@ export class PlanoDetailsComponent implements OnInit, OnDestroy {
         return this.ehGratuito && !this.form.get('PLA_MOSTRAR_LANDING')?.value;
     }
 
-    /** Módulos liberados, na ordem do catálogo (campos de texto da vitrine). O Gratuito não tem módulos. */
+    /** Módulos liberados, na ordem do catálogo (campos de texto da vitrine). No Gratuito não há texto de vitrine (só o cadeado do menu). */
     get modulosLiberados(): ModuloCatalogoItem[] {
         return this.ehGratuito ? [] : this.catalogo.filter(m => this.modulos.includes(m.Modulo));
     }
@@ -106,6 +110,8 @@ export class PlanoDetailsComponent implements OnInit, OnDestroy {
             PLA_NOME: ['', [Validators.required, Validators.maxLength(100)]],
             PLA_VALOR: [null as number | string | null, [valorPlanoValido]],
             PLA_RECORRENCIA: [RecorrenciaPlano.Mensal as number, [Validators.required]],
+            // Plano 27: sem valor padrão no Novo (a pessoa escolhe).
+            PLA_TIPO: [null as number | null, [Validators.required]],
             PLA_MOSTRAR_LANDING: [false],
             PLA_DESCRICAO: ['', [Validators.maxLength(300)]],
             PLA_ORDEM: [0 as number | null, [Validators.required, Validators.min(0), Validators.max(999), Validators.pattern(/^\d+$/)]],
@@ -127,6 +133,7 @@ export class PlanoDetailsComponent implements OnInit, OnDestroy {
                 PLA_NOME: plano?.PLA_NOME ?? '',
                 PLA_VALOR: plano ? plano.PLA_VALOR : null,
                 PLA_RECORRENCIA: plano?.PLA_RECORRENCIA ?? RecorrenciaPlano.Mensal,
+                PLA_TIPO: plano?.PLA_TIPO || null,
                 PLA_MOSTRAR_LANDING: plano?.PLA_MOSTRAR_LANDING ?? false,
                 PLA_DESCRICAO: plano?.PLA_DESCRICAO ?? '',
                 PLA_ORDEM: plano?.PLA_ORDEM ?? 0,
@@ -183,14 +190,16 @@ export class PlanoDetailsComponent implements OnInit, OnDestroy {
             // Gratuito: sempre 0 (a API recusa valor maior que zero).
             PLA_VALOR: this.ehGratuito ? 0 : (lerValor(v.PLA_VALOR) ?? 0),
             PLA_RECORRENCIA: Number(v.PLA_RECORRENCIA),
+            // Gratuito: sempre Individual (a API recusa outro tipo); o controle travado entra no getRawValue.
+            PLA_TIPO: this.ehGratuito ? TipoPlano.Individual : Number(v.PLA_TIPO),
             PLA_MOSTRAR_LANDING: !!v.PLA_MOSTRAR_LANDING,
             PLA_DESCRICAO: (v.PLA_DESCRICAO ?? '').trim() || null,
             PLA_ORDEM: Number(v.PLA_ORDEM ?? 0),
             PLA_DESTAQUE: !!v.PLA_DESTAQUE,
-            // Gratuito: os módulos não se aplicam (a API ignora o que vier).
-            Modulos: this.ehGratuito ? [] : this.modulos.map(m => ({
+            // Gratuito (plano 27): os módulos marcados vão para o menu com cadeado; não há texto de vitrine (sempre null).
+            Modulos: this.modulos.map(m => ({
                 PLM_MODULO: m,
-                PLM_TEXTO_LANDING: (this.controleTexto(m)?.value ?? '').trim() || null,
+                PLM_TEXTO_LANDING: this.ehGratuito ? null : ((this.controleTexto(m)?.value ?? '').trim() || null),
             })),
         };
 
@@ -236,7 +245,10 @@ export class PlanoDetailsComponent implements OnInit, OnDestroy {
     erro(nome: string): string {
         const e = this.form.get(nome)?.errors;
         if (!e) { return ''; }
-        if (e['required']) { return nome === 'PLA_VALOR' ? 'Informe o valor (pode ser 0,00).' : 'Campo obrigatório.'; }
+        if (e['required']) {
+            if (nome === 'PLA_VALOR') { return 'Informe o valor (pode ser 0,00).'; }
+            return nome === 'PLA_TIPO' ? 'Escolha o tipo do plano.' : 'Campo obrigatório.';
+        }
         if (e['valorInvalido']) { return 'Valor inválido.'; }
         if (e['valorMaximo']) { return 'O valor máximo é R$ 99.999.999,99.'; }
         if (e['min'] || e['max'] || e['pattern']) { return 'Informe um número de 0 a 999.'; }
@@ -254,7 +266,7 @@ export class PlanoDetailsComponent implements OnInit, OnDestroy {
         this._router.navigate(['../'], { relativeTo: this._route });
     }
 
-    // Plano 26: Gratuito = valor travado em 0; plano do autocadastro = "Mostrar na landing" marcado e travado. Os controles
+    // Plano 26: Gratuito = valor travado em 0 (plano 27: e tipo travado em Individual); plano do autocadastro = "Mostrar na landing" marcado e travado. Os controles
     // desabilitados entram no getRawValue do salvar. Outro plano (ou o Novo) volta tudo ao normal.
     private aplicarTravas(plano: Plano | null | undefined): void {
         const valor = this.form.get('PLA_VALOR')!;
@@ -263,6 +275,13 @@ export class PlanoDetailsComponent implements OnInit, OnDestroy {
             valor.disable({ emitEvent: false });
         } else {
             valor.enable({ emitEvent: false });
+        }
+        const tipo = this.form.get('PLA_TIPO')!;
+        if (plano?.PlanoGratuito) {
+            tipo.setValue(TipoPlano.Individual, { emitEvent: false });
+            tipo.disable({ emitEvent: false });
+        } else {
+            tipo.enable({ emitEvent: false });
         }
         const vitrine = this.form.get('PLA_MOSTRAR_LANDING')!;
         if (plano?.PadraoAutocadastro) {

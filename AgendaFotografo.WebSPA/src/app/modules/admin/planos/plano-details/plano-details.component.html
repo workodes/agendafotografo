@@ -40,14 +40,14 @@
             </div>
         </div>
 
-        <form id="form-plano" class="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-1" [formGroup]="form" (ngSubmit)="salvar()" novalidate>
-            <mat-form-field appearance="fill" floatLabel="always" class="fuse-mat-rounded fuse-mat-dense w-full sm:col-span-2">
+        <form id="form-plano" class="grid grid-cols-1 sm:grid-cols-3 items-start gap-x-3 gap-y-1" [formGroup]="form" (ngSubmit)="salvar()" novalidate>
+            <mat-form-field appearance="fill" floatLabel="always" class="fuse-mat-rounded fuse-mat-dense w-full sm:col-span-3">
                 <mat-label>Nome</mat-label>
                 <input matInput formControlName="PLA_NOME" maxlength="100" autocomplete="off" placeholder="Ex.: Coordenador completo">
                 <mat-error>{{ erro('PLA_NOME') }}</mat-error>
             </mat-form-field>
 
-            <mat-form-field appearance="fill" floatLabel="always" class="fuse-mat-rounded fuse-mat-dense w-full">
+            <mat-form-field appearance="fill" floatLabel="always" subscriptSizing="dynamic" class="fuse-mat-rounded fuse-mat-dense w-full">
                 <mat-label>Valor</mat-label>
                 <span matTextPrefix class="text-secondary">R$&nbsp;</span>
                 <input matInput formControlName="PLA_VALOR" inputmode="decimal" autocomplete="off" placeholder="0,00"
@@ -56,23 +56,31 @@
                 <mat-error>{{ erro('PLA_VALOR') }}</mat-error>
             </mat-form-field>
 
-            <mat-form-field appearance="fill" floatLabel="always" class="fuse-mat-rounded fuse-mat-dense w-full">
+            <mat-form-field appearance="fill" floatLabel="always" subscriptSizing="dynamic" class="fuse-mat-rounded fuse-mat-dense w-full">
                 <mat-label>Recorrência</mat-label>
                 <mat-select formControlName="PLA_RECORRENCIA">
                     <mat-option *ngFor="let r of recorrencias" [value]="r.valor">{{ r.rotulo }}</mat-option>
                 </mat-select>
                 <mat-error>{{ erro('PLA_RECORRENCIA') }}</mat-error>
             </mat-form-field>
+
+            <!-- Plano 27: tipo do plano (a dica fica numa linha própria, porque a coluna é estreita) -->
+            <mat-form-field appearance="fill" floatLabel="always" subscriptSizing="dynamic" class="fuse-mat-rounded fuse-mat-dense w-full">
+                <mat-label>Tipo</mat-label>
+                <mat-select formControlName="PLA_TIPO" placeholder="Escolha o tipo" required aria-describedby="dica-tipo-plano">
+                    <mat-option *ngFor="let t of tipos" [value]="t.valor">{{ t.rotulo }}</mat-option>
+                </mat-select>
+                <mat-error>{{ erro('PLA_TIPO') }}</mat-error>
+            </mat-form-field>
+            <p id="dica-tipo-plano" class="sm:col-span-3 text-xs text-secondary m-0 pb-1">
+                <ng-container *ngIf="ehGratuito; else dicaTipoGeral">O plano Gratuito é sempre Individual.</ng-container>
+                <ng-template #dicaTipoGeral>Individual: plano de fotógrafo, oferecido na conta Gratuito. Organizador: plano de quem coordena equipes.</ng-template>
+            </p>
         </form>
 
-        <app-modulos-plano *ngIf="!ehGratuito" [catalogo]="catalogo" [sempreLiberados]="sempreLiberados" [selecionados]="modulos"
+        <!-- Plano 27: no Gratuito os módulos marcados aparecem no menu com cadeado (modoVitrine), sem liberar o uso -->
+        <app-modulos-plano [catalogo]="catalogo" [sempreLiberados]="sempreLiberados" [selecionados]="modulos" [modoVitrine]="ehGratuito"
             [desabilitado]="salvando" (selecionadosChange)="aoMudarModulos($event)"></app-modulos-plano>
-
-        <!-- Plano 26: o Gratuito não passa pelos módulos (role Fotografo) -->
-        <div *ngIf="ehGratuito" role="note" class="flex items-start gap-2 rounded-xl border border-gray-200 p-4 text-sm">
-            <mat-icon class="icon-size-5 shrink-0 text-secondary" svgIcon="heroicons_outline:information-circle"></mat-icon>
-            <span>O Gratuito só vê a agenda dos eventos em que for escalado; os módulos não se aplicam.</span>
-        </div>
 
         <!-- Vitrine na landing (plano 26: os planos ativos e com "Mostrar na landing" aparecem na página inicial do site) -->
         <section class="flex flex-col rounded-xl border border-gray-200">

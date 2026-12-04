@@ -15,6 +15,9 @@ public class Plano : BaseEntity
 
     public RecorrenciaPlano PLA_RECORRENCIA { get; set; } = RecorrenciaPlano.Mensal;
 
+    /// <summary>Tipo do plano (plano 27): Individual (fotógrafo) ou Organizador (quem coordena equipes). O Gratuito é sempre Individual.</summary>
+    public TipoPlano PLA_TIPO { get; set; } = TipoPlano.Organizador;
+
     /// <summary>Inativo: some da escolha para novas atribuições; quem já está nele mantém os módulos.</summary>
     public bool PLA_ATIVO { get; set; } = true;
 

@@ -13,6 +13,7 @@ public class PlanoMap : BaseMap<Plano>
         builder.Property(x => x.PLA_NOME).IsRequired().HasMaxLength(100);
         builder.Property(x => x.PLA_VALOR).IsRequired().HasColumnType("decimal(12,2)");
         builder.Property(x => x.PLA_RECORRENCIA).IsRequired().HasConversion<int>();
+        builder.Property(x => x.PLA_TIPO).IsRequired().HasConversion<int>();
         builder.Property(x => x.PLA_ATIVO).IsRequired();
         builder.Property(x => x.PLA_MOSTRAR_LANDING).IsRequired();
         builder.Property(x => x.PLA_DESCRICAO).HasMaxLength(300);

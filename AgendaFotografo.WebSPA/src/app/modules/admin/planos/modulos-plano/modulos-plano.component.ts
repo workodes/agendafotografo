@@ -9,6 +9,8 @@ import { MODULO_PLANO_ICONE } from 'app/models/enums/ModuloPlano';
 // "Módulos liberados neste plano" (plano 24, desenho do AgroGestor): um cartão por módulo do catálogo da API, com o
 // mat-slide-toggle; não liberado fica em cinza com cadeado. "Marcar todos" / "Limpar" e o selo "N de M liberados".
 // Embaixo, o bloco fixo "Sempre liberados" (só texto). Componente de apresentação: quem guarda a seleção é a ficha.
+// Plano 27, `modoVitrine` (ficha do Gratuito): marcado = aparece no menu da conta Gratuito com cadeado, sem liberar o uso; troca os
+// textos (título, selo, status), explica isso numa nota e não mostra o bloco "Sempre liberados".
 @Component({
     standalone: true,
     selector: 'app-modulos-plano',
@@ -21,6 +23,8 @@ export class ModulosPlanoComponent {
     @Input() sempreLiberados: string[] = [];
     @Input() selecionados: number[] = [];
     @Input() desabilitado = false;
+    /** Plano 27: ficha do Gratuito (módulos no menu com cadeado, sem "Sempre liberados"). */
+    @Input() modoVitrine = false;
     @Output() selecionadosChange = new EventEmitter<number[]>();
 
     get totalLiberados(): number {

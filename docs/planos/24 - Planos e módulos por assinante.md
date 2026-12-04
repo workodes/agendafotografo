@@ -4,6 +4,7 @@
 - Commit de partida: b119c14
 - Status: Aprovado em 26/11/2026 (todas as recomendações aceitas); back-end e front-end construídos (26/11/2026); revisão rodada 1 (26/11/2026): Aprovado, sem ajustes; Ajuste 1 (Pendências vira base) construído e conferido (26/11/2026): sem Crítico nem Importante, 2 Menores de documentação; testes no navegador pendentes (migration `Planos` ainda não aplicada)
 - **Nota (04/12/2026):** o plano 26 (`26 - Vitrine de planos e cadastro por plano.md`, sem migration) transformou o **Gratuito em plano fixo do seed** (`PlanosPadrao.GratuitoId`; invariante `ASS_TIPO = 2` se e somente se `ASS_PLANO_ID = GratuitoId`, então o Gratuito deixa de ter `ASS_PLANO_ID` nulo; o seed liga as contas existentes), revogou o toggle "Gratuito" do D4 (`Assinante/AlterarPlano` passa a receber só `{ Id, ASS_PLANO_ID }`) e o D5 (sai a escolha "Coordeno uma equipe" / "Sou fotógrafo": o cadastro recebe `PlanoId` e o tipo e o teste vêm do plano) e colocou a **vitrine na landing** (`GET Plano/Vitrine`, anônimo). Os planos do seed passaram a se chamar "Gratuito", "Fotógrafo pago" e "Organizador completo" (o "Coordenador completo"; os nomes C# não mudaram).
+- **Nota (04/12/2026):** no plano 27 (`27 - Tipo de plano e upgrade do Gratuito.md`) os módulos marcados no plano Gratuito deixaram de ser ignorados: viram item com cadeado no menu da conta Gratuito (e abrem o modal de venda dos planos Individuais), sem liberar o uso do módulo.
 
 ## 1. Plano (engenheiro)
 

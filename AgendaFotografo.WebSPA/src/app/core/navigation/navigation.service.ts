@@ -3,10 +3,11 @@ import { FuseNavigationItem } from '@fuse/components/navigation';
 import { Navigation } from 'app/core/navigation/navigation.types';
 import { cloneDeep } from 'lodash-es';
 import { Observable, of, ReplaySubject } from 'rxjs';
-import { ModuloPlano } from 'app/models/enums/ModuloPlano';
+import { ModuloPlano, rotuloDoModulo } from 'app/models/enums/ModuloPlano';
 import { AuthService } from '../auth/auth.service';
 import { ROLE_NAMES } from '../constants/RoleNames';
 import { PlanoModuloService } from '../services/plano-modulo.service';
+import { UpgradePlanoService } from '../services/upgrade-plano.service';
 import { MenuData } from './menu.data';
 
 @Injectable({ providedIn: 'root' })
@@ -18,10 +19,16 @@ export class NavigationService {
         private _authService: AuthService,
         private _menuData: MenuData,
         private _planoModulo: PlanoModuloService,
+        private _upgradePlano: UpgradePlanoService,
     ) {
         // Plano 24: os módulos mudaram (login, F5 ou depois de um 403): remonta o menu sem novo login.
         this._planoModulo.alterado$.subscribe(() => {
             if (this._authService.getUserRole())
+                this.get();
+        });
+        // Plano 27: os cadeados do Gratuito mudaram (carga no F5 ou sign-out): remonta o menu do Fotógrafo.
+        this._upgradePlano.alterado$.subscribe(() => {
+            if (this._authService.getUserRole() === ROLE_NAMES.Fotografo)
                 this.get();
         });
     }
@@ -35,7 +42,12 @@ export class NavigationService {
         const role = this._authService.getUserRole();
         const menu = role ? this._menuData.porRole[role] ?? [] : [];
         // Plano 24: o Assinante só vê os itens dos módulos liberados (item com `meta.modulo`); grupo que fica vazio some.
-        this.menu = role === ROLE_NAMES.Assinante ? this.filtrarPorModulo(menu) : menu;
+        if (role === ROLE_NAMES.Assinante)
+            this.menu = this.filtrarPorModulo(menu);
+        else if (role === ROLE_NAMES.Fotografo)
+            this.menu = [...menu, ...this.itensComCadeado()];
+        else
+            this.menu = menu;
 
         const navigation: Navigation = {
             horizontal: cloneDeep(this.menu),
@@ -43,6 +55,23 @@ export class NavigationService {
 
         this._navigation.next(navigation);
         return of(navigation);
+    }
+
+    /**
+     * Plano 27: um item por módulo que o Admin marcou no Gratuito (ordem do enum), depois de Agenda e Vagas.
+     * Sem `link`: o clique abre o modal de venda. Não libera nada (a API segue barrando o módulo).
+     * A classe `menu-cadeado-item` (wrapper) dá o visual esmaecido e a acessibilidade por teclado (MenuCadeadoAcessivelDirective).
+     */
+    private itensComCadeado(): FuseNavigationItem[] {
+        return this._upgradePlano.modulosComCadeado().map(modulo => ({
+            id: `cadeado-${modulo}`,
+            title: rotuloDoModulo(modulo),
+            type: 'basic' as const,
+            icon: 'heroicons_outline:lock-closed',
+            tooltip: 'Disponível nos planos pagos',
+            classes: { wrapper: 'menu-cadeado-item' },
+            function: () => this._upgradePlano.AbrirModal(modulo),
+        }));
     }
 
     private filtrarPorModulo(itens: FuseNavigationItem[]): FuseNavigationItem[] {

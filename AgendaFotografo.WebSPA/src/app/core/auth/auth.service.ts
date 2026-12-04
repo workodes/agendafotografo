@@ -23,6 +23,7 @@ import { map, Observable, of, throwError } from 'rxjs';
 import { ROLE_NAMES } from '../constants/RoleNames';
 import { ModuloPlano } from 'app/models/enums/ModuloPlano';
 import { PlanoModuloService, ROTA_AGENDA_ASSINANTE } from '../services/plano-modulo.service';
+import { UpgradePlanoService } from '../services/upgrade-plano.service';
 import { UsuarioService } from '../services/usuario.service';
 
 /** Resultado de Login/Cadastrar: entrou na sessão ou a confirmação do e-mail está pendente (sem sessão). */
@@ -45,6 +46,7 @@ export class AuthService {
         private userService: UsuarioService,
         private chatService: ChatService,
         private planoModulo: PlanoModuloService,
+        private upgradePlano: UpgradePlanoService,
     ) { }
 
     set accessToken(token: string) {
@@ -150,6 +152,8 @@ export class AuthService {
         this.chatService.Limpar(true);
         // Plano e módulos (plano 24) também não sobram para o próximo login.
         this.planoModulo.Limpar();
+        // Cadeados do Gratuito (plano 27) também não sobram.
+        this.upgradePlano.Limpar();
         this._authenticated = false;
         return of(true);
     }

@@ -851,6 +851,9 @@ namespace AgendaFotografo.Infra.Data.Migrations
                     b.Property<int>("PLA_RECORRENCIA")
                         .HasColumnType("int");
 
+                    b.Property<int>("PLA_TIPO")
+                        .HasColumnType("int");
+
                     b.Property<decimal>("PLA_VALOR")
                         .HasColumnType("decimal(12,2)");
 

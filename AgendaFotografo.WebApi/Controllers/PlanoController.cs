@@ -1,5 +1,6 @@
 using AgendaFotografo.Domain.Constants;
 using AgendaFotografo.Domain.Entities;
+using AgendaFotografo.Domain.Enums;
 using AgendaFotografo.Domain.Interfaces;
 using AgendaFotografo.Infra.Data.Context;
 using AgendaFotografo.WebApi.Helpers;
@@ -19,7 +20,8 @@ namespace AgendaFotografo.WebApi.Controllers;
 /// Planos (plano 24; back-office, só Admin). Cada plano libera módulos inteiros (<c>PLANOMODULOS</c>, linha presente = liberado), sem limite de
 /// quantidade e sem cobrança. Plano com assinantes não é excluído, só inativado; o plano do autocadastro ("Organizador completo") não pode
 /// ser excluído nem inativado e sempre aparece na vitrine (plano 26). O plano Gratuito (plano 26) também não pode ser excluído nem inativado,
-/// tem sempre valor 0 e não tem módulos (os do body são ignorados). Mudança de módulos ou de nome invalida o <see cref="PlanoModulosCache"/> depois do commit. Logs só com
+/// tem sempre valor 0 e tipo Individual (plano 27). Os módulos marcados no Gratuito (plano 27) aparecem no menu da conta com cadeado, sem
+/// liberar o uso (só gravam e sincronizam como nos outros planos). Mudança de módulos ou de nome invalida o <see cref="PlanoModulosCache"/> depois do commit. Logs só com
 /// <c>AtorId</c> e <c>PlanoId</c> (nunca nome nem valor).
 /// Exceção anônima: <c>GET Vitrine</c> (plano 26, landing e <c>/sign-up</c>), com <c>[AllowAnonymous]</c> na action e o rate limit "Vitrine";
 /// toda escrita (Criar, Atualizar, Inativar, Ativar, Excluir) invalida o <see cref="VitrineCache"/> depois do commit.
@@ -57,6 +59,7 @@ public class PlanoController(
     private const string MsgGratuitoExcluir = "Este é o plano Gratuito e não pode ser excluído.";
     private const string MsgGratuitoInativar = "Este é o plano Gratuito e não pode ser inativado.";
     private const string MsgGratuitoValor = "O plano Gratuito não tem valor.";
+    private const string MsgGratuitoTipo = "O plano Gratuito é sempre do tipo Individual.";
 
     // =====================================================================================================
     // Consultas
@@ -101,6 +104,7 @@ public class PlanoController(
                     PLA_NOME = x.PLA_NOME,
                     PLA_VALOR = x.PLA_VALOR,
                     PLA_RECORRENCIA = x.PLA_RECORRENCIA,
+                    PLA_TIPO = x.PLA_TIPO,
                     PLA_ATIVO = x.PLA_ATIVO,
                     PLA_MOSTRAR_LANDING = x.PLA_MOSTRAR_LANDING,
                     PLA_ORDEM = x.PLA_ORDEM,
@@ -259,7 +263,8 @@ public class PlanoController(
     /// <summary>
     /// Altera os dados e sincroniza os módulos (remove os que saíram, insere os novos e atualiza o texto da landing), com entidades
     /// rastreadas e um SaveChanges. Nunca altera PLA_ATIVO. Depois do commit, invalida o cache do plano (vale na requisição seguinte).
-    /// Plano 26: no Gratuito, os módulos do body são ignorados (grava vazio) e o valor tem de ser 0; o plano do autocadastro não sai da vitrine.
+    /// Plano 26: no Gratuito o valor tem de ser 0; o plano do autocadastro não sai da vitrine. Plano 27: no Gratuito o tipo é sempre Individual
+    /// e os módulos do body são gravados como nos outros planos (viram itens com cadeado no menu da conta, sem liberar o uso).
     /// </summary>
     [HttpPut]
     public async Task<IActionResult> Atualizar([FromBody] PlanoModel model, CancellationToken cancellationToken)
@@ -270,10 +275,6 @@ public class PlanoController(
         try
         {
             Normalizar(model);
-
-            // Plano 26: o Gratuito não tem módulos (não passa pelo filtro); os do body são ignorados
-            if (model.Id == PlanosPadrao.GratuitoId)
-                model.Modulos.Clear();
 
             var error = ValidationHelper.ValidateModel(model, new PlanoValidator());
             if (error is not null) { await _unitOfWork.RollbackAsync(cancellationToken); return BadRequest(error); }
@@ -290,6 +291,8 @@ public class PlanoController(
 
             if (plano.Id == PlanosPadrao.GratuitoId && model.PLA_VALOR > 0)
                 throw new Exception(MsgGratuitoValor);
+            if (plano.Id == PlanosPadrao.GratuitoId && model.PLA_TIPO != TipoPlano.Individual)
+                throw new Exception(MsgGratuitoTipo);
             if (plano.Id == PlanosPadrao.CoordenadorCompletoId && !model.PLA_MOSTRAR_LANDING)
                 throw new Exception(MsgAutocadastroVitrine);
 
@@ -472,6 +475,7 @@ public class PlanoController(
         p.PLA_NOME = m.PLA_NOME;
         p.PLA_VALOR = m.PLA_VALOR;
         p.PLA_RECORRENCIA = m.PLA_RECORRENCIA;
+        p.PLA_TIPO = m.PLA_TIPO;
         p.PLA_MOSTRAR_LANDING = m.PLA_MOSTRAR_LANDING;
         p.PLA_DESCRICAO = m.PLA_DESCRICAO;
         p.PLA_ORDEM = m.PLA_ORDEM;
@@ -493,6 +497,7 @@ public class PlanoController(
             PLA_NOME = p.PLA_NOME,
             PLA_VALOR = p.PLA_VALOR,
             PLA_RECORRENCIA = p.PLA_RECORRENCIA,
+            PLA_TIPO = p.PLA_TIPO,
             PLA_ATIVO = p.PLA_ATIVO,
             PLA_MOSTRAR_LANDING = p.PLA_MOSTRAR_LANDING,
             PLA_DESCRICAO = p.PLA_DESCRICAO,

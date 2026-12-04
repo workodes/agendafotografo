@@ -1,4 +1,5 @@
 using AgendaFotografo.Domain.Constants;
+using AgendaFotografo.Domain.Enums;
 using AgendaFotografo.Infra.Data.Context;
 using AgendaFotografo.WebApi.Models.Planos;
 using Microsoft.EntityFrameworkCore;
@@ -16,15 +17,25 @@ public class VitrineConsulta(EfDbContext db, VitrineCache cache, IConfiguration 
     private readonly VitrineCache _cache = cache;
     private readonly IConfiguration _configuration = configuration;
 
-    public Task<IReadOnlyList<PlanoVitrineItem>> ListarAsync(CancellationToken cancellationToken)
-        => _cache.ObterAsync(() => CarregarAsync(cancellationToken));
+    /// <summary>Vitrine pública (a lista branca de sempre; o tipo do plano não sai).</summary>
+    public async Task<IReadOnlyList<PlanoVitrineItem>> ListarAsync(CancellationToken cancellationToken)
+        => [.. (await _cache.ObterAsync(() => CarregarAsync(cancellationToken))).Select(e => e.Item)];
 
-    private async Task<IReadOnlyList<PlanoVitrineItem>> CarregarAsync(CancellationToken cancellationToken)
+    /// <summary>
+    /// Lista do upgrade do Gratuito (plano 27): só planos Individuais e que não sejam o Gratuito, na mesma ordem e com o mesmo cache e a mesma
+    /// invalidação da vitrine. Serve só para exibir: quem troca de plano (<c>UpgradePlano/Trocar</c>) reconfere tudo no banco.
+    /// </summary>
+    public async Task<IReadOnlyList<PlanoVitrineItem>> ListarIndividuaisAsync(CancellationToken cancellationToken)
+        => [.. (await _cache.ObterAsync(() => CarregarAsync(cancellationToken)))
+            .Where(e => e.Tipo == TipoPlano.Individual && !e.Item.Gratuito)
+            .Select(e => e.Item)];
+
+    private async Task<IReadOnlyList<VitrineEntrada>> CarregarAsync(CancellationToken cancellationToken)
     {
         var planos = await _db.Planos.AsNoTracking()
             .Where(p => p.PLA_ATIVO && p.PLA_MOSTRAR_LANDING)
             .OrderBy(p => p.PLA_ORDEM).ThenBy(p => p.PLA_NOME).ThenBy(p => p.Id)
-            .Select(p => new { p.Id, p.PLA_NOME, p.PLA_DESCRICAO, p.PLA_VALOR, p.PLA_RECORRENCIA, p.PLA_DESTAQUE })
+            .Select(p => new { p.Id, p.PLA_NOME, p.PLA_DESCRICAO, p.PLA_VALOR, p.PLA_RECORRENCIA, p.PLA_DESTAQUE, p.PLA_TIPO })
             .ToListAsync(cancellationToken);
         if (planos.Count == 0) return [];
 
@@ -47,7 +58,7 @@ public class VitrineConsulta(EfDbContext db, VitrineCache cache, IConfiguration 
                     .OrderBy(m => (int)m.PLM_MODULO)
                     .Select(m => string.IsNullOrWhiteSpace(m.PLM_TEXTO_LANDING) ? ModulosCatalogo.Nome(m.PLM_MODULO) : m.PLM_TEXTO_LANDING.Trim())];
 
-            return new PlanoVitrineItem
+            var item = new PlanoVitrineItem
             {
                 Id = p.Id,
                 PLA_NOME = p.PLA_NOME,
@@ -60,6 +71,7 @@ public class VitrineConsulta(EfDbContext db, VitrineCache cache, IConfiguration 
                 DiasGratis = TesteGratisRegra.PlanoTemTeste(p.Id, p.PLA_VALOR) ? diasGratis : null,
                 Itens = itens
             };
+            return new VitrineEntrada(item, p.PLA_TIPO);
         })];
     }
 }

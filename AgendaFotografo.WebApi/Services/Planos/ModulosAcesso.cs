@@ -69,6 +69,22 @@ public class ModulosAcesso(ICurrentUser currentUser, EfDbContext db, SessaoUsuar
                         && _db.PlanoModulos.Any(m => m.PLM_PLANO_ID == a.ASS_PLANO_ID && m.PLM_MODULO == modulo))
             .Select(a => a.Id);
 
+    /// <summary>
+    /// Módulos marcados no plano Gratuito, para o menu com cadeado do SPA (plano 27). Só responde para a role <c>Fotografo</c> cuja conta está
+    /// no plano <see cref="PlanosPadrao.GratuitoId"/> (plano e conta do banco, pelo <see cref="SessaoUsuarioCache"/>; nunca de claim, body ou
+    /// query); qualquer outra role ou plano = vazio. Método à parte: <b>não libera nada</b>. <see cref="ObterAsync"/>, <see cref="LiberadoAsync"/>
+    /// e os demais seguem decidindo o acesso, e o Gratuito continua fora do filtro de módulos.
+    /// </summary>
+    public async Task<ModulosUsuario> ObterCadeadosAsync(CancellationToken cancellationToken)
+    {
+        var usuarioId = _currentUser.UserIdentity.Id;
+        if (_currentUser.UserIdentity.Role != RoleNames.Fotografo || string.IsNullOrEmpty(usuarioId)) return ModulosUsuario.Vazio;
+
+        var sessao = await _sessaoCache.ObterAsync(_db, usuarioId, cancellationToken);
+        if (sessao.AssinanteId is null || sessao.PlanoId != PlanosPadrao.GratuitoId) return ModulosUsuario.Vazio;
+        return await DoPlanoAsync(sessao.AssinanteId, sessao.PlanoId, cancellationToken);
+    }
+
     private async Task<ModulosUsuario> DoPlanoAsync(Guid? assinanteId, Guid? planoId, CancellationToken cancellationToken)
     {
         if (planoId is null) return ModulosUsuario.Vazio with { AssinanteId = assinanteId };
