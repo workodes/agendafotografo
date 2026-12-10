@@ -1,0 +1,81 @@
+/* eslint-disable @typescript-eslint/naming-convention */
+// Espelha AgendaFotografo.WebApi/Models/Atividade/TipoAtividade.cs (plano 29, só resposta). Os valores numéricos fazem parte do contrato com a API.
+export enum TipoAtividade {
+    EventoCriado = 1,
+    EventoEditado = 2,
+    EscalaAdicionada = 3,
+    EscalaAlterada = 4,
+    PendenciaCriada = 5,
+    PendenciaAtualizada = 6,
+    ArquivoEnviado = 7,
+    ArquivoSubstituido = 8,
+    LinkPublicoCriado = 9,
+    LinkPublicoAlterado = 10,
+    MembroCadastrado = 11,
+    MembroEditado = 12,
+    OrganizadorCadastrado = 13,
+    OrganizadorEditado = 14,
+    TipoEventoCriado = 15,
+    TipoEventoEditado = 16,
+    ChecklistCriado = 17,
+    ChecklistEditado = 18,
+    GrupoCriado = 19,
+    GrupoEditado = 20,
+    CandidaturaRespondida = 21,
+    CandidaturaFeita = 22,
+}
+
+// Rótulos no passado ("o que a conta fez"). A linha do tempo mostra o nome do evento ao lado, quando a API o envia.
+export const TIPO_ATIVIDADE_ROTULO: Record<number, string> = {
+    [TipoAtividade.EventoCriado]: 'Criou o evento',
+    [TipoAtividade.EventoEditado]: 'Editou o evento',
+    [TipoAtividade.EscalaAdicionada]: 'Escalou um membro',
+    [TipoAtividade.EscalaAlterada]: 'Alterou a escala',
+    [TipoAtividade.PendenciaCriada]: 'Criou uma pendência',
+    [TipoAtividade.PendenciaAtualizada]: 'Atualizou uma pendência',
+    [TipoAtividade.ArquivoEnviado]: 'Enviou um arquivo',
+    [TipoAtividade.ArquivoSubstituido]: 'Substituiu um arquivo',
+    [TipoAtividade.LinkPublicoCriado]: 'Criou o link público',
+    [TipoAtividade.LinkPublicoAlterado]: 'Alterou o link público',
+    [TipoAtividade.MembroCadastrado]: 'Cadastrou um membro',
+    [TipoAtividade.MembroEditado]: 'Editou um membro',
+    [TipoAtividade.OrganizadorCadastrado]: 'Cadastrou um organizador',
+    [TipoAtividade.OrganizadorEditado]: 'Editou um organizador',
+    [TipoAtividade.TipoEventoCriado]: 'Criou um tipo de evento',
+    [TipoAtividade.TipoEventoEditado]: 'Editou um tipo de evento',
+    [TipoAtividade.ChecklistCriado]: 'Criou um item do checklist',
+    [TipoAtividade.ChecklistEditado]: 'Editou um item do checklist',
+    [TipoAtividade.GrupoCriado]: 'Criou um grupo',
+    [TipoAtividade.GrupoEditado]: 'Editou um grupo',
+    [TipoAtividade.CandidaturaRespondida]: 'Respondeu uma candidatura',
+    [TipoAtividade.CandidaturaFeita]: 'Candidatou-se a uma vaga',
+};
+
+// Ícone (heroicons_outline) por tipo: o mesmo ícone para criar e editar da mesma fonte, o rótulo diferencia.
+export const TIPO_ATIVIDADE_ICONE: Record<number, string> = {
+    [TipoAtividade.EventoCriado]: 'heroicons_outline:calendar-days',
+    [TipoAtividade.EventoEditado]: 'heroicons_outline:calendar-days',
+    [TipoAtividade.EscalaAdicionada]: 'heroicons_outline:user-plus',
+    [TipoAtividade.EscalaAlterada]: 'heroicons_outline:arrows-right-left',
+    [TipoAtividade.PendenciaCriada]: 'heroicons_outline:clipboard-document-list',
+    [TipoAtividade.PendenciaAtualizada]: 'heroicons_outline:clipboard-document-check',
+    [TipoAtividade.ArquivoEnviado]: 'heroicons_outline:paper-clip',
+    [TipoAtividade.ArquivoSubstituido]: 'heroicons_outline:arrow-path',
+    [TipoAtividade.LinkPublicoCriado]: 'heroicons_outline:link',
+    [TipoAtividade.LinkPublicoAlterado]: 'heroicons_outline:link',
+    [TipoAtividade.MembroCadastrado]: 'heroicons_outline:user-plus',
+    [TipoAtividade.MembroEditado]: 'heroicons_outline:pencil-square',
+    [TipoAtividade.OrganizadorCadastrado]: 'heroicons_outline:building-office',
+    [TipoAtividade.OrganizadorEditado]: 'heroicons_outline:building-office',
+    [TipoAtividade.TipoEventoCriado]: 'heroicons_outline:tag',
+    [TipoAtividade.TipoEventoEditado]: 'heroicons_outline:tag',
+    [TipoAtividade.ChecklistCriado]: 'heroicons_outline:list-bullet',
+    [TipoAtividade.ChecklistEditado]: 'heroicons_outline:list-bullet',
+    [TipoAtividade.GrupoCriado]: 'heroicons_outline:user-group',
+    [TipoAtividade.GrupoEditado]: 'heroicons_outline:user-group',
+    [TipoAtividade.CandidaturaRespondida]: 'heroicons_outline:check-badge',
+    [TipoAtividade.CandidaturaFeita]: 'heroicons_outline:hand-raised',
+};
+
+// Ícone de reserva, caso a API mande um tipo que o SPA ainda não conhece.
+export const TIPO_ATIVIDADE_ICONE_PADRAO = 'heroicons_outline:pencil';

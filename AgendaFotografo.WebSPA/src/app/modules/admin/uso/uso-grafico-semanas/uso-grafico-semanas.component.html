@@ -1,0 +1,23 @@
+<div class="min-w-0">
+    <div *ngIf="vazio" class="flex items-center justify-center px-4 py-10 text-center text-secondary">Nenhuma ação registrada nas últimas semanas.</div>
+
+    <div *ngIf="!vazio" class="min-w-0" role="img" [attr.aria-label]="descricao">
+        <div class="min-w-0" aria-hidden="true">
+            <apx-chart
+                [series]="series"
+                [chart]="chart"
+                [colors]="colors"
+                [plotOptions]="plotOptions"
+                [dataLabels]="dataLabels"
+                [xaxis]="xaxis"
+                [yaxis]="yaxis"
+                [grid]="grid"
+                [legend]="legend"
+                [tooltip]="tooltip"
+                [stroke]="stroke"
+                [responsive]="responsive"></apx-chart>
+        </div>
+    </div>
+
+    <p class="mt-2 mb-0 text-xs text-secondary">Cada barra conta as contas ativas que fizeram alguma ação na semana (a data é a segunda-feira). Edições antigas podem não aparecer: cada registro guarda só a última edição.</p>
+</div>

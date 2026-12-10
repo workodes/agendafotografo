@@ -40,6 +40,14 @@ export class MenuData {
                 icon: 'heroicons_outline:rectangle-stack',
                 link: `/${ROLE_NAMES.Admin.toLowerCase()}/planos`,
             },
+            // Plano 29: uso das contas (só leitura).
+            {
+                id: 'uso',
+                title: 'Uso das contas',
+                type: 'basic',
+                icon: 'heroicons_outline:chart-bar',
+                link: `/${ROLE_NAMES.Admin.toLowerCase()}/uso`,
+            },
         ]),
         // Fotógrafo (plano 20): só a Agenda (o início redireciona para ela, então não há item "Início").
         [ROLE_NAMES.Fotografo]: [

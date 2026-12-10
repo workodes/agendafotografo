@@ -1,0 +1,80 @@
+<div class="flex flex-col flex-1 gap-4 min-h-0 w-full">
+    <div class="flex items-center justify-between gap-3 pt-6 pb-4 border-b border-gray-300">
+        <span class="text-2xl sm:text-3xl font-bold text-accent min-w-0 break-words">Uso da conta</span>
+        <button mat-icon-button type="button" class="shrink-0" aria-label="Fechar" (click)="voltar()">
+            <mat-icon class="icon-size-5" svgIcon="heroicons_outline:x-mark"></mat-icon>
+        </button>
+    </div>
+
+    <div *ngIf="conta" class="flex flex-col flex-1 min-h-0 overflow-auto gap-5">
+        <!-- Cabeçalho: nome, e-mail, tipo/plano e situação -->
+        <div class="flex flex-col gap-2 min-w-0">
+            <div class="text-xl font-semibold break-words">{{ conta.ASS_NOME }}</div>
+            <div class="text-sm text-secondary break-all">{{ conta.ASS_EMAIL }}</div>
+            <div class="flex flex-wrap items-center gap-2">
+                <span class="leading-none rounded-full px-3 py-1.5 text-xs font-semibold inline-flex items-center" [ngClass]="tipoCor[conta.TipoConta]">{{ tipoRotulo[conta.TipoConta] }}</span>
+                <span *ngIf="conta.PlanoNome" class="text-sm text-secondary break-words">Plano: <span class="font-medium text-gray-800">{{ conta.PlanoNome }}</span></span>
+                <span *ngIf="!conta.ASS_ATIVO" class="leading-none rounded-full px-3 py-1.5 text-xs font-semibold inline-flex items-center bg-red-100 text-red-800">Bloqueada</span>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 text-sm">
+                <span class="text-secondary">Situação:</span>
+                <span *ngIf="conta.Situacao; else neutro" class="leading-none rounded-full px-3 py-1.5 text-xs font-semibold inline-flex items-center" [ngClass]="situacaoCor[conta.Situacao]">{{ situacaoRotulo[conta.Situacao] }}</span>
+                <!-- Conta Gratuito: sem selo, texto neutro -->
+                <ng-template #neutro><span class="font-medium">{{ textoGratuito }}</span></ng-template>
+            </div>
+            <div class="flex flex-col gap-1 text-sm">
+                <div><span class="text-secondary">Cadastro:</span> <span class="font-medium">{{ conta.CadastradoEm ? formatarData(conta.CadastradoEm) : '-' }}</span></div>
+                <div>
+                    <span class="text-secondary">{{ ehGratuito ? 'Última candidatura:' : 'Última ação:' }}</span>
+                    <span class="font-medium"> {{ ultimaAcao }}</span>
+                    <span *ngIf="ultimaAcaoDataHora" class="text-secondary"> ({{ ultimaAcaoDataHora }})</span>
+                </div>
+            </div>
+            <a class="inline-flex items-center gap-1 self-start rounded font-semibold text-primary hover:underline min-h-[44px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
+                [routerLink]="['/admin/assinantes', conta.Id]">
+                <mat-icon class="icon-size-4 text-current" svgIcon="heroicons_outline:arrow-top-right-on-square"></mat-icon>
+                Abrir ficha do assinante
+            </a>
+        </div>
+
+        <!-- Números dos últimos 30 dias -->
+        <div class="grid grid-cols-2 gap-3">
+            <div class="rounded-xl border p-3">
+                <div class="text-2xl font-bold tabular-nums">{{ conta.Acoes30Dias }}</div>
+                <div class="text-sm text-secondary">{{ conta.Acoes30Dias === 1 ? 'ação' : 'ações' }} em 30 dias</div>
+            </div>
+            <div class="rounded-xl border p-3">
+                <div class="text-2xl font-bold tabular-nums">{{ conta.DiasComAcao30 }}</div>
+                <div class="text-sm text-secondary">{{ conta.DiasComAcao30 === 1 ? 'dia' : 'dias' }} com ação em 30 dias</div>
+            </div>
+        </div>
+
+        <!-- Linha do tempo -->
+        <section aria-labelledby="uso-titulo-linha" class="flex flex-col gap-3 min-w-0">
+            <h2 id="uso-titulo-linha" class="m-0 text-lg font-semibold text-accent-900">Linha do tempo</h2>
+
+            <div class="flex items-start gap-2 rounded-lg bg-amber-50 border border-amber-200 p-3 text-sm text-amber-900" role="note">
+                <mat-icon class="icon-size-5 shrink-0 text-amber-800" svgIcon="heroicons_outline:information-circle"></mat-icon>
+                <span>Mostra o que a conta criou ou editou. Exclusões e edições antigas do mesmo registro não aparecem.</span>
+            </div>
+
+            <div *ngIf="dias.length === 0" class="py-8 text-center text-secondary">Nenhuma ação registrada.</div>
+
+            <div *ngFor="let d of dias" class="flex flex-col gap-1 min-w-0">
+                <h3 class="m-0 text-sm font-semibold text-secondary">{{ d.titulo }}</h3>
+                <ul class="list-none m-0 p-0 flex flex-col">
+                    <li *ngFor="let a of d.itens" class="flex items-start gap-3 py-2 border-b last:border-b-0 min-w-0">
+                        <span class="shrink-0 flex items-center justify-center w-9 h-9 rounded-full bg-primary-100 text-primary-700" aria-hidden="true">
+                            <mat-icon class="icon-size-5" [svgIcon]="icone(a.Tipo)"></mat-icon>
+                        </span>
+                        <div class="flex-1 min-w-0">
+                            <div class="font-medium">{{ atividadeRotulo[a.Tipo] ?? 'Ação' }}</div>
+                            <div *ngIf="a.EventoNome" class="text-sm text-secondary break-words">{{ a.EventoNome }}</div>
+                        </div>
+                        <span class="shrink-0 text-sm text-secondary tabular-nums">{{ horaDoIso(a.Quando) }}</span>
+                    </li>
+                </ul>
+            </div>
+        </section>
+    </div>
+</div>
