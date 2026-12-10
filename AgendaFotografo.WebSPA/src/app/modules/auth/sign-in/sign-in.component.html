@@ -1,5 +1,5 @@
 <app-qc-auth-shell layout="dividido" [titulo]="tituloCartao" [subtitulo]="subtituloCartao"
-    tituloArte="Bem-vindo de volta à sua" destaqueArte="agenda" notaArte="oi! bora ver quem clica hoje?"
+    [tituloArte]="convite ? 'Bem-vindo à sua' : 'Bem-vindo de volta à sua'" destaqueArte="agenda" notaArte="oi! bora ver quem clica hoje?"
     widgetArte="Sáb, 14/03 · 3 provas" widgetDetalheArte="7 fotógrafos">
     <!-- Plano 27: aviso de sucesso depois da troca de plano (só na tela de acesso, nunca nas etapas do código) -->
     <div *ngIf="avisoPlano && etapa === 'abas'" role="status"
@@ -16,8 +16,8 @@
     </div>
 
     <ng-container *ngIf="etapa === 'abas'">
-        <!-- Abas Entrar | Cadastro: navegam entre /sign-in e /sign-up -->
-        <div role="tablist" aria-label="Acesso" class="mb-5 grid grid-cols-2 gap-1 rounded-xl bg-[#ffedd5] p-1">
+        <!-- Abas Entrar | Cadastro: navegam entre /sign-in e /sign-up (no convite do fotógrafo, plano 28, não há abas) -->
+        <div *ngIf="!convite" role="tablist" aria-label="Acesso" class="mb-5 grid grid-cols-2 gap-1 rounded-xl bg-[#ffedd5] p-1">
             <button type="button" role="tab" id="aba-entrar" [attr.aria-selected]="aba === 'entrar'"
                 class="min-h-[44px] rounded-lg px-3 text-sm font-bold"
                 [class]="aba === 'entrar' ? 'bg-white text-[#431407] shadow' : 'text-[#7c2d12]'" (click)="trocarAba('entrar')">Entrar</button>
@@ -96,14 +96,21 @@
         </div>
 
         <!-- CADASTRO -->
-        <div *ngIf="aba === 'cadastro'" role="tabpanel" aria-labelledby="aba-cadastro">
-            <!-- Plano (plano 26): vem da vitrine (?plano= ou o plano do autocadastro); o lápis abre o modal para trocar -->
-            <app-plano-escolhido idBase="plano-cadastro" [plano]="planoEscolhido" [estado]="estadoVitrine" [nota]="notaPlano"
+        <div *ngIf="aba === 'cadastro'" [attr.role]="convite ? null : 'tabpanel'" [attr.aria-labelledby]="convite ? null : 'aba-cadastro'">
+            <!-- Plano 28: caixa de destaque do convite do fotógrafo (ícone + texto, não só cor; âmbar 900 sobre 50 = AA) -->
+            <div *ngIf="convite" role="note"
+                class="mb-4 flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-3 text-sm text-amber-900">
+                <mat-icon class="icon-size-5 shrink-0 text-amber-700" [svgIcon]="'heroicons_solid:exclamation-triangle'"></mat-icon>
+                <p><strong>Importante:</strong> use o mesmo CPF ou CNPJ que o seu coordenador cadastrou para você na Equipe. É por ele que os seus eventos aparecem na agenda. Sem isso, a sua agenda fica vazia.</p>
+            </div>
+
+            <!-- Plano (plano 26): vem da vitrine (?plano= ou o plano do autocadastro); o lápis abre o modal para trocar. No convite (plano 28) não existe -->
+            <app-plano-escolhido *ngIf="!convite" idBase="plano-cadastro" [plano]="planoEscolhido" [estado]="estadoVitrine" [nota]="notaPlano"
                 [desabilitado]="ocupado" (trocar)="trocarPlano()" (tentarDeNovo)="carregarVitrine(true)"></app-plano-escolhido>
 
             <ng-container *ngIf="googleClientId">
                 <!-- Sem plano (vitrine carregando ou com falha), o botão do Google fica inerte (e a credencial é ignorada) -->
-                <div class="transition-opacity" [class.opacity-50]="!planoEscolhido" [attr.inert]="planoEscolhido ? null : ''">
+                <div class="transition-opacity" [class.opacity-50]="!cadastroPronto" [attr.inert]="cadastroPronto ? null : ''">
                     <div #googleBotao class="flex min-h-[44px] w-full justify-center"></div>
                 </div>
                 <p *ngIf="googleIndisponivel" class="qc-suave mt-2 text-center text-sm">Botão do Google indisponível neste navegador. Use e-mail e senha.</p>
@@ -191,12 +198,15 @@
                     </div>
                 </div>
 
-                <button type="submit" class="qc-btn qc-btn-primario qc-btn-bloco mt-5" [disabled]="ocupado || !planoEscolhido">
+                <button type="submit" class="qc-btn qc-btn-primario qc-btn-bloco mt-5" [disabled]="ocupado || !cadastroPronto">
                     <span *ngIf="!ocupado">Criar conta</span>
                     <mat-progress-spinner *ngIf="ocupado" [diameter]="24" [mode]="'indeterminate'"></mat-progress-spinner>
                 </button>
                 <p *ngIf="fraseGratis" class="qc-suave mt-2 text-center text-sm">{{ fraseGratis }}</p>
             </form>
+
+            <!-- Plano 28: no convite não há aba Entrar; quem já tem conta segue por aqui -->
+            <button *ngIf="convite" type="button" class="qc-btn qc-btn-fantasma qc-btn-bloco mt-4 min-h-[44px]" [disabled]="ocupado" (click)="irParaLogin()">Já tenho conta. Entrar</button>
         </div>
     </ng-container>
 
@@ -227,8 +237,15 @@
 
     <!-- COMPLETAR CADASTRO (Google): sem rota própria; nada foi gravado ainda -->
     <form *ngIf="etapa === 'completar'" [formGroup]="completarForm" (ngSubmit)="concluirGoogle()" novalidate>
-        <!-- Plano (plano 26): o mesmo do Cadastro; vindo do Entrar sem ?plano=, o plano do autocadastro, com o lápis -->
-        <app-plano-escolhido idBase="plano-google" [plano]="planoEscolhido" [estado]="estadoVitrine" [nota]="notaPlano"
+        <!-- Plano 28: caixa de destaque do convite do fotógrafo (ícone + texto, não só cor; âmbar 900 sobre 50 = AA) -->
+        <div *ngIf="convite" role="note"
+            class="mb-4 flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-3 text-sm text-amber-900">
+            <mat-icon class="icon-size-5 shrink-0 text-amber-700" [svgIcon]="'heroicons_solid:exclamation-triangle'"></mat-icon>
+            <p><strong>Importante:</strong> use o mesmo CPF ou CNPJ que o seu coordenador cadastrou para você na Equipe. É por ele que os seus eventos aparecem na agenda. Sem isso, a sua agenda fica vazia.</p>
+        </div>
+
+        <!-- Plano (plano 26): o mesmo do Cadastro; vindo do Entrar sem ?plano=, o plano do autocadastro, com o lápis. No convite (plano 28) não existe -->
+        <app-plano-escolhido *ngIf="!convite" idBase="plano-google" [plano]="planoEscolhido" [estado]="estadoVitrine" [nota]="notaPlano"
             [desabilitado]="ocupado" (trocar)="trocarPlano()" (tentarDeNovo)="carregarVitrine(true)"></app-plano-escolhido>
 
         <div>
@@ -270,7 +287,7 @@
             <p *ngIf="planoGratuito" id="gg-cpf-dica" class="qc-suave mt-1 text-sm">{{ dicaCpfFotografo }}</p>
         </div>
 
-        <button type="submit" class="qc-btn qc-btn-primario qc-btn-bloco mt-5" [disabled]="ocupado || !planoEscolhido">
+        <button type="submit" class="qc-btn qc-btn-primario qc-btn-bloco mt-5" [disabled]="ocupado || !cadastroPronto">
             <span *ngIf="!ocupado">Criar conta</span>
             <mat-progress-spinner *ngIf="ocupado" [diameter]="24" [mode]="'indeterminate'"></mat-progress-spinner>
         </button>

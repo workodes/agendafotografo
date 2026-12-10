@@ -216,6 +216,8 @@ O cadastro e o login com Google usam o botão oficial (Google Identity Services,
 - **Vitrine de planos (plano 26)**: a seção "Planos" da landing chama `GET /api/Plano/Vitrine` (anônimo, 60 req/min por IP, cache de 60 s na API e `Cache-Control: public, max-age=60`) pela mesma origem, através do `location /api/` que já existe: **o `nginx.conf` e o compose não mudam** (o `map` do Nginx deixa o `Cache-Control` do `/api/` com a API). Se a API estiver fora do ar, a seção fica escondida e o `/sign-up` bloqueia o cadastro com "Tentar de novo". Cache e rate limit ficam em memória: **uma só instância** da API.
 - **Antes de publicar o plano 26**: os 3 planos do seed (Gratuito, Fotógrafo pago e Organizador completo) nascem com **R$ 0,00**. Ajustar os valores dos planos pagos pela tela do Admin (Planos) **antes de publicar**: até lá eles aparecem como "Grátis" na vitrine e as contas novas nascem **sem teste grátis** (teste só em plano com valor maior que 0). **Se o seed do plano 24 já rodou nesse banco**, os planos antigos não são renomeados nem reordenados pelo seed: o Gratuito novo empata na ordem 1 com o "Coordenador completo" (sem destaque) e o "Fotógrafo" fica fora da vitrine. Pela mesma tela, conferir em cada plano o **nome** ("Gratuito", "Fotógrafo pago", "Organizador completo"), a **ordem** (1, 2, 3), o **destaque** (só no Organizador completo) e o **"Mostrar na landing"** ligado nos três; a vitrine reflete as mudanças em até cerca de 1 min.
 
+- **Convite do fotógrafo (plano 28)**: o link `https://quemclica.com.br/sign-up/fotografo` é rota do SPA e é servido pelo `location /` do Nginx (fallback para `index.html`, como `/sign-up` e `/sign-in`): **o `nginx.conf` e o compose não mudam**. O link já é enviado aos fotógrafos pelo coordenador, então a URL deve ser permanente (se um dia mudar, deixar redirecionamento). Sem migration nova.
+
 ### Conferir depois do deploy
 
 1. **Cabeçalhos (`curl -I`)** em:
@@ -224,6 +226,7 @@ O cadastro e o login com Google usam o botão oficial (Google Identity Services,
    - uma fonte, por exemplo `/landing/fontes/baloo2-800-latin.woff2`: 200, `Content-Type: font/woff2` e cache de 7 dias;
    - um arquivo inexistente em `/landing/` (ex.: `/landing/nao-existe`): 404, e não o HTML do SPA;
    - `/sign-in`: 200 com `X-Robots-Tag: noindex, nofollow`;
+   - `curl -I https://quemclica.com.br/sign-up/fotografo` (convite do fotógrafo, plano 28): 200 (o mesmo `index.html` do SPA, com `X-Robots-Tag: noindex, nofollow`);
    - `/e/abc`: 200 com `Cache-Control: no-store`, `Referrer-Policy: no-referrer` e `X-Robots-Tag: noindex, nofollow` (correção do `/e/`; compare com o resultado antes do deploy);
    - `/robots.txt` e `/sitemap.xml`: 200, sem `X-Robots-Tag`;
    - `https://www.quemclica.com.br/x?y=1`: 301 para `https://quemclica.com.br/x?y=1`.

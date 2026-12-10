@@ -14,4 +14,11 @@ public class CadastroGoogleModel
     /// fotógrafo grátis (role Fotografo); qualquer outro, a conta com plano. Plano 26: o antigo <c>ASS_TIPO</c> saiu (se vier no JSON, é ignorado).
     /// </summary>
     public Guid? PlanoId { get; set; }
+
+    /// <summary>
+    /// Plano 28 (convite do fotógrafo por link único). Com <c>true</c>, a API ignora o <c>PlanoId</c> e cadastra a conta no plano Gratuito
+    /// (<c>PlanosPadrao.GratuitoId</c>), conferido no banco e ativo, mesmo que ele esteja fora da vitrine. Padrão <c>false</c> (JSON sem o campo
+    /// se comporta como antes).
+    /// </summary>
+    public bool ConviteFotografo { get; set; }
 }

@@ -94,6 +94,9 @@ export const appRoutes: Route[] = [
         children: [
             // Mesmo componente nas duas abas: data.aba diz qual abre (Entrar | Cadastro).
             { path: 'sign-in', data: { aba: 'entrar' }, loadChildren: () => import('app/modules/auth/sign-in/sign-in.routes') },
+            // Plano 28: convite do fotógrafo (link único da Equipe). Cadastro no plano Gratuito, sem vitrine nem escolha de plano.
+            // Fica ANTES de 'sign-up' e fora de '/fotografo' (que é a área autenticada da role Fotografo).
+            { path: 'sign-up/fotografo', data: { aba: 'cadastro', convite: 'fotografo' }, loadChildren: () => import('app/modules/auth/sign-in/sign-in.routes') },
             { path: 'sign-up', data: { aba: 'cadastro' }, loadChildren: () => import('app/modules/auth/sign-in/sign-in.routes') },
         ],
     },

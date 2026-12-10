@@ -16,11 +16,16 @@
                             <input matInput [formControl]="busca" autocomplete="off" placeholder="Nome, @instagram, e-mail ou telefone">
                         </mat-form-field>
 
-                        <div class="flex items-center justify-between sm:justify-start gap-2">
-                            <a mat-flat-button color="primary" [routerLink]="['novo']">
+                        <div class="flex flex-wrap items-center justify-between sm:justify-start gap-2">
+                            <a mat-flat-button color="primary" class="min-h-[44px]" [routerLink]="['novo']">
                                 <mat-icon svgIcon="heroicons_outline:plus"></mat-icon>
                                 <span class="ml-2">Novo</span>
                             </a>
+                            <!-- Plano 28: link único de cadastro do fotógrafo (copiar ou WhatsApp) -->
+                            <button mat-stroked-button type="button" class="min-h-[44px]" aria-haspopup="dialog" (click)="convidarFotografo()">
+                                <mat-icon svgIcon="heroicons_outline:chat-bubble-left-right"></mat-icon>
+                                <span class="ml-2">Convidar fotógrafo</span>
+                            </button>
                             <app-filtro-botao [ativo]="filtrosAtivos" (clicado)="abrirFiltros()"></app-filtro-botao>
                         </div>
                     </div>

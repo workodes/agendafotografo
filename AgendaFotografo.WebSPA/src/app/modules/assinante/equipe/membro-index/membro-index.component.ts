@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { AfterViewInit, ChangeDetectorRef, Component, OnDestroy, OnInit, ViewChild } from '@angular/core';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
+import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
@@ -22,6 +23,7 @@ import { FiltroBotaoComponent } from 'app/modules/shared/components/filtro-paine
 import { FiltroPainelComponent } from 'app/modules/shared/components/filtro-painel/filtro-painel.component';
 import { FecharComEscDirective } from 'app/modules/shared/directives/fechar-com-esc.directive';
 import { MembroService } from 'app/services/membro.service';
+import { ConvidarFotografoDialogComponent } from '../convidar-fotografo-dialog/convidar-fotografo-dialog.component';
 import { configPaginator } from 'app/utils/config-paginator';
 import { formatTelefone } from 'app/utils/format-telefone';
 import { mensagemErro } from 'app/utils/mensagem-erro';
@@ -84,7 +86,17 @@ export class MembroIndexComponent implements OnInit, AfterViewInit, OnDestroy {
         private _snackBar: MatSnackBar,
         private _cdr: ChangeDetectorRef,
         private _title: Title,
+        private _dialog: MatDialog,
     ) { }
+
+    /** Plano 28: abre o modal com o link único de cadastro do fotógrafo (sem HTTP). */
+    convidarFotografo(): void {
+        this._dialog.open(ConvidarFotografoDialogComponent, {
+            width: '480px',
+            maxWidth: '95vw',
+            autoFocus: 'first-tabbable',
+        });
+    }
 
     ngOnInit(): void {
         this._title.setTitle('Equipe');

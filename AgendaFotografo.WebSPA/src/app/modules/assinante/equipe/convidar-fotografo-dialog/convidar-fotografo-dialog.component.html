@@ -1,0 +1,32 @@
+<h2 mat-dialog-title>Convidar fotógrafo</h2>
+
+<mat-dialog-content>
+    <p class="mb-4 text-secondary">
+        O mesmo link serve para toda a equipe. O fotógrafo se cadastra grátis e vê a escala dos seus eventos.
+        Confira se o CPF ou CNPJ dele está preenchido na ficha da Equipe: é por ele que o vínculo acontece.
+    </p>
+
+    <label class="mb-1 block text-sm font-semibold" for="convite-link">Link de cadastro</label>
+    <input id="convite-link" type="text" readonly [value]="url" #campoLink (focus)="selecionar(campoLink)"
+        class="mb-4 block min-h-[44px] w-full rounded-md border border-gray-400 bg-gray-50 px-3 text-sm">
+
+    <div class="text-sm font-semibold" id="convite-previa-rotulo">Mensagem para o WhatsApp</div>
+    <pre aria-labelledby="convite-previa-rotulo"
+        class="m-0 mt-1 whitespace-pre-wrap break-words rounded-md bg-gray-100 p-3 font-sans text-sm">{{ texto }}</pre>
+
+    <!-- Aviso da cópia: o leitor de tela anuncia sem tirar o foco do botão -->
+    <p role="status" aria-live="polite" class="mt-3 min-h-[20px] text-sm"
+        [class.text-green-800]="copiou" [class.text-red-800]="mensagemCopia && !copiou">{{ mensagemCopia }}</p>
+</mat-dialog-content>
+
+<mat-dialog-actions class="!flex-col gap-2 sm:!flex-row sm:!flex-wrap sm:justify-end" align="end">
+    <a mat-flat-button color="primary" class="min-h-[44px] w-full sm:w-auto" [href]="linkWhatsApp" target="_blank" rel="noopener noreferrer">
+        <mat-icon svgIcon="heroicons_outline:chat-bubble-left-right"></mat-icon>
+        <span class="ml-2">Enviar pelo WhatsApp</span>
+    </a>
+    <button mat-stroked-button type="button" class="min-h-[44px] w-full sm:w-auto" (click)="copiar()">
+        <mat-icon svgIcon="heroicons_outline:clipboard-document"></mat-icon>
+        <span class="ml-2">Copiar link</span>
+    </button>
+    <button mat-button type="button" class="min-h-[44px] w-full sm:w-auto" mat-dialog-close>Fechar</button>
+</mat-dialog-actions>

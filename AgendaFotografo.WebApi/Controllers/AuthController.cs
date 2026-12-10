@@ -60,6 +60,7 @@ public class AuthController(UserManager<Usuario> userManager, IConfiguration con
     private const string MsgJaTemSenha = "Sua conta já tem senha. Use Alterar senha.";
     private const string MsgUsuarioInativo = "Usuário inativo. Procure o administrador do sistema";
     private const string MsgPlanoIndisponivel = "Este plano não está disponível. Escolha outro plano.";
+    private const string MsgConviteIndisponivel = "O cadastro de fotógrafo não está disponível no momento. Tente de novo mais tarde.";
     private const string MsgEsqueciSenha = "Se este e-mail tiver cadastro com senha, enviamos um código. Se você entra com o Google, use o botão Entrar com Google.";
     private readonly ILogger<AuthController> _logger = logger;
     private readonly EfDbContext _db = db;
@@ -319,7 +320,7 @@ public class AuthController(UserManager<Usuario> userManager, IConfiguration con
             Origem = OrigemAssinante.Autocadastro,
             EmailConfirmado = false,
             ExigirTrocaSenha = false
-        }, model.PlanoId, model.Senha, null, "senha", cancellationToken);
+        }, model.PlanoId, model.ConviteFotografo, model.Senha, null, "senha", cancellationToken);
     }
 
     /// <summary>
@@ -517,7 +518,7 @@ public class AuthController(UserManager<Usuario> userManager, IConfiguration con
             Origem = OrigemAssinante.Autocadastro,
             EmailConfirmado = true,
             ExigirTrocaSenha = false
-        }, model.PlanoId, null, new LoginExternoDados(ProvedorGoogle, google.Sub), "google", cancellationToken);
+        }, model.PlanoId, model.ConviteFotografo, null, new LoginExternoDados(ProvedorGoogle, google.Sub), "google", cancellationToken);
     }
 
     /// <summary>Checagens comuns às duas actions do Google, nesta ordem: desligado, token inválido ou vencido, e-mail não verificado.</summary>
@@ -556,19 +557,15 @@ public class AuthController(UserManager<Usuario> userManager, IConfiguration con
     /// Plano 26: o plano vem do cadastro e é conferido no banco (nunca no cache da vitrine): nulo ou vazio = plano do autocadastro;
     /// informado = tem de existir, estar ativo e na vitrine. O tipo e o teste vêm do plano: Gratuito = Fotografo, sem teste; qualquer outro =
     /// Coordenador, com teste só se o valor for maior que 0.
+    /// Plano 28: com <paramref name="conviteFotografo"/> o plano é sempre o Gratuito (ver <see cref="ResolverPlanoDoCadastroAsync"/>).
     /// </summary>
-    private async Task<IActionResult> CriarAutocadastroAsync(AssinanteCadastroDados dados, Guid? planoId, string? senha,
-        LoginExternoDados? loginExterno, string via, CancellationToken cancellationToken)
+    private async Task<IActionResult> CriarAutocadastroAsync(AssinanteCadastroDados dados, Guid? planoId, bool conviteFotografo,
+        string? senha, LoginExternoDados? loginExterno, string via, CancellationToken cancellationToken)
     {
         await _unitOfWork.BeginTransactionAsync(cancellationToken);
         try
         {
-            var idPedido = planoId is null || planoId == Guid.Empty ? PlanosPadrao.CoordenadorCompletoId : planoId.Value;
-            var plano = await _db.Planos.AsNoTracking()
-                .Where(p => p.Id == idPedido && p.PLA_ATIVO && p.PLA_MOSTRAR_LANDING)
-                .Select(p => new { p.Id, p.PLA_VALOR })
-                .FirstOrDefaultAsync(cancellationToken)
-                ?? throw new Exception(MsgPlanoIndisponivel);
+            var plano = await ResolverPlanoDoCadastroAsync(planoId, conviteFotografo, cancellationToken);
 
             dados.PlanoId = plano.Id;
             dados.Tipo = plano.Id == PlanosPadrao.GratuitoId ? TipoAssinante.Fotografo : TipoAssinante.Coordenador;
@@ -586,8 +583,8 @@ public class AuthController(UserManager<Usuario> userManager, IConfiguration con
 
             // E-mail ligado e conta sem e-mail confirmado (cadastro manual): não emite o login; manda o código e responde pendente
             var pendente = _emailsConta.Ligado && !usuario.EmailConfirmed;
-            _logger.LogInformation("Autocadastro concluído. AssinanteId={AssinanteId} PlanoId={PlanoId} Tipo={Tipo} Via={Via} ConfirmacaoPendente={ConfirmacaoPendente}",
-                assinante.Id, dados.PlanoId, dados.Tipo, via, pendente);
+            _logger.LogInformation("Autocadastro concluído. AssinanteId={AssinanteId} PlanoId={PlanoId} Tipo={Tipo} Via={Via} Convite={Convite} ConfirmacaoPendente={ConfirmacaoPendente}",
+                assinante.Id, dados.PlanoId, dados.Tipo, via, conviteFotografo, pendente);
 
             if (pendente)
             {
@@ -617,6 +614,34 @@ public class AuthController(UserManager<Usuario> userManager, IConfiguration con
             await _unitOfWork.RollbackAsync(cancellationToken);
             return BadRequest(ErrorHelper.Seguro(ex, _logger));
         }
+    }
+
+    /// <summary>
+    /// Resolve o plano do autocadastro, sempre lendo o banco (nunca o cache da vitrine).
+    /// Convite do fotógrafo (plano 28): ignora o <paramref name="planoId"/> e exige o Gratuito ativo, sem exigir que esteja na vitrine;
+    /// falta = <see cref="MsgConviteIndisponivel"/>. Normal (plano 26): nulo ou vazio = plano do autocadastro; informado tem de existir,
+    /// estar ativo e na vitrine, senão <see cref="MsgPlanoIndisponivel"/>.
+    /// </summary>
+    private async Task<(Guid Id, decimal PLA_VALOR)> ResolverPlanoDoCadastroAsync(Guid? planoId, bool conviteFotografo,
+        CancellationToken cancellationToken)
+    {
+        if (conviteFotografo)
+        {
+            var gratuito = await _db.Planos.AsNoTracking()
+                .Where(p => p.Id == PlanosPadrao.GratuitoId && p.PLA_ATIVO)
+                .Select(p => new { p.Id, p.PLA_VALOR })
+                .FirstOrDefaultAsync(cancellationToken)
+                ?? throw new Exception(MsgConviteIndisponivel);
+            return (gratuito.Id, gratuito.PLA_VALOR);
+        }
+
+        var idPedido = planoId is null || planoId == Guid.Empty ? PlanosPadrao.CoordenadorCompletoId : planoId.Value;
+        var plano = await _db.Planos.AsNoTracking()
+            .Where(p => p.Id == idPedido && p.PLA_ATIVO && p.PLA_MOSTRAR_LANDING)
+            .Select(p => new { p.Id, p.PLA_VALOR })
+            .FirstOrDefaultAsync(cancellationToken)
+            ?? throw new Exception(MsgPlanoIndisponivel);
+        return (plano.Id, plano.PLA_VALOR);
     }
 
     // =====================================================================================================

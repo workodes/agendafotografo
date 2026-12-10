@@ -46,6 +46,8 @@ const MSG_PLANO_INDISPONIVEL = 'Este plano não está disponível. Escolha outro
  * O ID token do Google fica só nesta propriedade (memória): nunca em storage, URL ou console.
  * Plano 26: a conta nasce no plano escolhido na vitrine (`?plano=<Id>` na URL; sem ele, o plano do autocadastro),
  * mostrado no topo do Cadastro e da etapa do Google; o tipo da conta (Gratuito ou com plano) vem do plano.
+ * Plano 28: em `/sign-up/fotografo` (`data.convite = 'fotografo'`) é o convite do fotógrafo: sem abas, sem vitrine e sem escolha
+ * de plano; o cadastro vai sempre para o Gratuito (`PlanoId: null` + `ConviteFotografo: true`, a API resolve o plano).
  */
 @Component({
     selector: 'auth-sign-in',
@@ -75,6 +77,8 @@ export class AuthSignInComponent implements OnInit, OnDestroy {
 
     aba: Aba = 'entrar';
     etapa: Etapa = 'abas';
+    // Plano 28: link de convite do fotógrafo (/sign-up/fotografo). Fixo na rota; não chama a vitrine nem mostra planos.
+    convite = false;
 
     signInForm: UntypedFormGroup;
     cadastroForm: UntypedFormGroup;
@@ -135,6 +139,11 @@ export class AuthSignInComponent implements OnInit, OnDestroy {
         private _dialog: MatDialog,
     ) { }
 
+    /** O cadastro pode seguir: no convite o plano é sempre o Gratuito (a API resolve); nos demais, só com plano escolhido na vitrine. */
+    get cadastroPronto(): boolean {
+        return this.convite || !!this.planoEscolhido;
+    }
+
     get tituloCartao(): string {
         if (this.etapa === 'completar')
             return 'Complete seu cadastro';
@@ -144,6 +153,8 @@ export class AuthSignInComponent implements OnInit, OnDestroy {
             return 'Esqueci minha senha';
         if (this.etapa === 'nova-senha')
             return 'Crie uma nova senha';
+        if (this.convite)
+            return 'Criar conta grátis';
         return this.aba === 'entrar' ? 'Entrar' : 'Criar conta';
     }
 
@@ -157,6 +168,8 @@ export class AuthSignInComponent implements OnInit, OnDestroy {
             return 'Informe o e-mail da sua conta para receber um código.';
         if (this.etapa === 'nova-senha')
             return `Código enviado para ${this.emailNovaSenha}.`;
+        if (this.convite)
+            return 'Você foi convidado para ver a escala do seu coordenador.';
         if (this.aba === 'entrar')
             return 'Acesse a agenda da sua equipe.';
         // Plano 26: o texto vem do plano escolhido (o Gratuito é a conta de fotógrafo, grátis e sem teste).
@@ -167,22 +180,29 @@ export class AuthSignInComponent implements OnInit, OnDestroy {
 
     /** Frase abaixo de "Criar conta" (plano 26): vem do plano escolhido; vazia sem plano. */
     get fraseGratis(): string {
+        if (this.convite)
+            return 'Conta de fotógrafo grátis, sem cartão.';
         return this.planoEscolhido ? fraseGratisPlano(this.planoEscolhido) : '';
     }
 
     /** A dica do documento aparece só no Gratuito (o vínculo com a escala é pelo documento gravado pelo coordenador). */
     get planoGratuito(): boolean {
-        return this.planoEscolhido?.Gratuito === true;
+        return this.convite || this.planoEscolhido?.Gratuito === true;
     }
 
     /** Dica do documento do fotógrafo (planos 21 e 23): o vínculo com a escala é pelo documento gravado pelo coordenador. */
-    readonly dicaCpfFotografo = 'Use o mesmo CPF ou CNPJ que o coordenador grava na Equipe (CPF com CPF, CNPJ com CNPJ).';
+    get dicaCpfFotografo(): string {
+        return this.convite
+            ? 'Use o mesmo CPF ou CNPJ que o seu coordenador cadastrou para você (CPF com CPF, CNPJ com CNPJ).'
+            : 'Use o mesmo CPF ou CNPJ que o coordenador grava na Equipe (CPF com CPF, CNPJ com CNPJ).';
+    }
 
     ngOnInit(): void {
         // Título da aba do login no padrão "Página | Marca" (o mesmo do index.html); as demais telas definem o próprio título
         this._title.setTitle('Agenda Fotógrafos | QuemClica');
 
         this.aba = this.route.snapshot.data['aba'] === 'cadastro' ? 'cadastro' : 'entrar';
+        this.convite = this.route.snapshot.data['convite'] === 'fotografo';
 
         // Plano 27: o modal de upgrade deixa o nome do plano no sessionStorage antes de levar ao /sign-in. Lê e APAGA a chave
         // (o aviso aparece uma vez só, nem no F5 seguinte). Só o nome do plano; qualquer outra coisa na chave é ignorada.
@@ -219,7 +239,8 @@ export class AuthSignInComponent implements OnInit, OnDestroy {
         });
 
         // Plano 26: a vitrine só é buscada no Cadastro (ou quando o Google pede para completar o cadastro).
-        if (this.aba === 'cadastro')
+        // Plano 28: no convite do fotógrafo a vitrine nunca é chamada (o plano é o Gratuito, resolvido pela API).
+        if (this.aba === 'cadastro' && !this.convite)
             this.carregarVitrine();
 
         // Client ID e EmailLigado vêm da API; se falhar, o Google some e o resto funciona (os dias grátis vêm do plano, plano 26).
@@ -280,7 +301,7 @@ export class AuthSignInComponent implements OnInit, OnDestroy {
 
     /** Lápis "Trocar plano": abre o modal com os planos da vitrine. */
     trocarPlano(): void {
-        if (this.estadoVitrine !== 'ok' || !this.planos.length || this.ocupado)
+        if (this.convite || this.estadoVitrine !== 'ok' || !this.planos.length || this.ocupado)
             return;
         const data: PlanosDialogData = { planos: this.planos, selecionadoId: this.planoEscolhido?.Id ?? null };
         this._dialog.open<PlanosDialogComponent, PlanosDialogData, string>(PlanosDialogComponent, { ...PLANOS_DIALOG_CONFIG, data })
@@ -308,7 +329,7 @@ export class AuthSignInComponent implements OnInit, OnDestroy {
 
     /** 400 de plano indisponível: o alerta mostra o texto da API, a vitrine é recarregada e o modal abre para a nova escolha. */
     private tratarPlanoIndisponivel(error: any): boolean {
-        if (error?.error !== MSG_PLANO_INDISPONIVEL)
+        if (this.convite || error?.error !== MSG_PLANO_INDISPONIVEL)
             return false;
         this._planoIndisponivelId = this.planoEscolhido?.Id ?? null;
         this.falhar(error, MSG_PLANO_INDISPONIVEL);
@@ -351,8 +372,8 @@ export class AuthSignInComponent implements OnInit, OnDestroy {
     // ----- Cadastro manual -----
     cadastrar(): void {
         this.enviado.cadastro = true;
-        // Sem plano (vitrine carregando ou com falha), o cadastro não segue.
-        if (this.cadastroForm.invalid || this.ocupado || !this.planoEscolhido)
+        // Sem plano (vitrine carregando ou com falha), o cadastro não segue (no convite do fotógrafo não há vitrine).
+        if (this.cadastroForm.invalid || this.ocupado || !this.cadastroPronto)
             return;
 
         const v = this.cadastroForm.getRawValue();
@@ -364,7 +385,7 @@ export class AuthSignInComponent implements OnInit, OnDestroy {
             ASS_TELEFONE: this.digitos(v.telefone),
             ASS_CPF_CNPJ: this.digitos(v.cpfCnpj),
             Senha: v.senha,
-            PlanoId: this.planoEscolhido.Id,
+            ...this.planoDoEnvio(),
         }).subscribe({
             next: r => this.aposAcesso(r, normalizarEmail(v.email), senha),
             error: error => {
@@ -480,7 +501,7 @@ export class AuthSignInComponent implements OnInit, OnDestroy {
         if (this.ocupado || this.etapa !== 'abas')
             return;
         // No Cadastro, o Google só segue com um plano (vitrine carregada); o botão já fica bloqueado sem ele.
-        if (this.aba === 'cadastro' && !this.planoEscolhido)
+        if (this.aba === 'cadastro' && !this.cadastroPronto)
             return;
 
         this.iniciar();
@@ -496,7 +517,8 @@ export class AuthSignInComponent implements OnInit, OnDestroy {
                 this.completarForm.reset({ nome: resp.Nome ?? '', telefone: this._dadosGoogle?.telefone ?? '', cpfCnpj: this._dadosGoogle?.cpfCnpj ?? '' });
                 this._dadosGoogle = null;
                 // O plano continua o do Cadastro; vindo do Entrar, a vitrine é buscada agora (sem ?plano=, o Padrao, com o lápis).
-                if (!this._vitrinePedida || this.estadoVitrine === 'erro')
+                // Plano 28: no convite não há vitrine (plano Gratuito resolvido pela API).
+                if (!this.convite && (!this._vitrinePedida || this.estadoVitrine === 'erro'))
                     this.carregarVitrine();
                 this.enviado.completar = false;
                 this.etapa = 'completar';
@@ -509,7 +531,7 @@ export class AuthSignInComponent implements OnInit, OnDestroy {
 
     concluirGoogle(): void {
         this.enviado.completar = true;
-        if (this.completarForm.invalid || this.ocupado || !this._idToken || !this.planoEscolhido)
+        if (this.completarForm.invalid || this.ocupado || !this._idToken || !this.cadastroPronto)
             return;
 
         const v = this.completarForm.getRawValue();
@@ -519,7 +541,7 @@ export class AuthSignInComponent implements OnInit, OnDestroy {
             ASS_NOME: (v.nome ?? '').trim(),
             ASS_TELEFONE: this.digitos(v.telefone),
             ASS_CPF_CNPJ: this.digitos(v.cpfCnpj),
-            PlanoId: this.planoEscolhido.Id,
+            ...this.planoDoEnvio(),
         }).subscribe({
             next: () => {
                 this._idToken = null;
@@ -588,6 +610,18 @@ export class AuthSignInComponent implements OnInit, OnDestroy {
     }
 
     // ----- Auxiliares -----
+    /** Plano do envio: no convite do fotógrafo (plano 28) `PlanoId: null` + `ConviteFotografo: true`; nos demais, o plano escolhido (a flag não é enviada). */
+    private planoDoEnvio(): { PlanoId: string | null; ConviteFotografo?: boolean } {
+        return this.convite ? { PlanoId: null, ConviteFotografo: true } : { PlanoId: this.planoEscolhido?.Id ?? null };
+    }
+
+    /** Convite: "Já tenho conta. Entrar" leva ao login. */
+    irParaLogin(): void {
+        if (this.ocupado)
+            return;
+        this.router.navigate(['/sign-in'], { queryParamsHandling: 'preserve' });
+    }
+
     private iniciar(): void {
         this.ocupado = true;
         this.avisoPlano = '';
