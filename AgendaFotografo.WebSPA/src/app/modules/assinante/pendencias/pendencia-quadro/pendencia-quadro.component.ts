@@ -1,7 +1,8 @@
 import { CdkDragDrop, DragDropModule, transferArrayItem } from '@angular/cdk/drag-drop';
 import { BreakpointObserver } from '@angular/cdk/layout';
 import { CommonModule } from '@angular/common';
-import { ChangeDetectorRef, Component, Input, OnChanges, OnDestroy, OnInit, SimpleChanges, ViewEncapsulation } from '@angular/core';
+import { ChangeDetectorRef, Component, Input, OnChanges, OnDestroy, OnInit, SimpleChanges, ViewEncapsulation, inject } from '@angular/core';
+import { PlanoModuloService } from 'app/core/services/plano-modulo.service';
 import { MatButtonModule } from '@angular/material/button';
 import { MatButtonToggleModule } from '@angular/material/button-toggle';
 import { MatDialog } from '@angular/material/dialog';
@@ -70,6 +71,10 @@ export class PendenciaQuadroComponent implements OnInit, OnChanges, OnDestroy {
     prioridadeCor = PRIORIDADE_PENDENCIA_COR;
     formatarPrazo = formatarPrazo;
     formatarDataComDiaSemana = formatarDataComDiaSemana;
+
+    private _planoModulo = inject(PlanoModuloService);
+    /** Plano 30: conta Individual não mostra responsável (sem equipe). */
+    get individual(): boolean { return this._planoModulo.Individual(); }
 
     private _carga$ = new Subject<void>();
     private _destroy$ = new Subject<void>();

@@ -8,6 +8,7 @@ using AgendaFotografo.WebApi.Models.Chat;
 using AgendaFotografo.WebApi.Services.Chat;
 using AgendaFotografo.WebApi.Services.CurrentUser;
 using AgendaFotografo.WebApi.Services.Eventos;
+using AgendaFotografo.WebApi.Services.Planos;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.AI;
@@ -32,6 +33,7 @@ public class ChatController(
     ChatFerramentas ferramentas,
     IServiceProvider servicos,
     AssinanteEscopo assinanteEscopo,
+    ModulosAcesso modulosAcesso,
     ILogger<ChatController> logger) : AgendaFotografoController
 {
     private readonly IASettings _settings = settings;
@@ -39,6 +41,7 @@ public class ChatController(
     private readonly ChatFerramentas _ferramentas = ferramentas;
     private readonly IServiceProvider _servicos = servicos;
     private readonly AssinanteEscopo _assinanteEscopo = assinanteEscopo;
+    private readonly ModulosAcesso _modulosAcesso = modulosAcesso;
     private readonly ILogger<ChatController> _logger = logger;
 
     private const int MaximoMensagens = 20;
@@ -115,7 +118,10 @@ public class ChatController(
                 return StatusCode(StatusCodes.Status429TooManyRequests,
                     $"Você atingiu o limite de {LimiteDiario} mensagens de hoje. Tente de novo amanhã.");
 
-            var mensagens = new List<ChatMessage> { new(ChatRole.System, ChatPrompt.Montar(DateTime.Now)) };
+            // Plano 30: conta Individual não tem equipe nem organizador (tipo do plano do banco, ponto único)
+            var individual = (await _modulosAcesso.ObterAsync(cancellationToken)).Tipo == TipoPlano.Individual;
+
+            var mensagens = new List<ChatMessage> { new(ChatRole.System, ChatPrompt.Montar(DateTime.Now, individual)) };
 
             // Economia de tokens: ao modelo vão só as últimas mensagens; o rascunho vigente, se ficou mais antigo, vai resumido
             var inicio = Math.Max(0, model.Mensagens.Count - MaximoMensagensAoModelo);
@@ -146,7 +152,7 @@ public class ChatController(
                 }
             }
 
-            var opcoes = new ChatOptions { Tools = _ferramentas.Montar(assinanteId) };
+            var opcoes = new ChatOptions { Tools = _ferramentas.Montar(assinanteId, individual) };
 
             ChatResponse resposta;
             using (var limite = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))

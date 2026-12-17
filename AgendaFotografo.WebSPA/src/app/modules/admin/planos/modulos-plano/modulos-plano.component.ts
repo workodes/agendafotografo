@@ -5,6 +5,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { ModuloCatalogoItem } from 'app/models/DTOs/responses/ModulosCatalogo';
 import { MODULO_PLANO_ICONE } from 'app/models/enums/ModuloPlano';
+import { TipoPlano } from 'app/models/enums/TipoPlano';
 
 // "Módulos liberados neste plano" (plano 24, desenho do AgroGestor): um cartão por módulo do catálogo da API, com o
 // mat-slide-toggle; não liberado fica em cinza com cadeado. "Marcar todos" / "Limpar" e o selo "N de M liberados".
@@ -19,7 +20,10 @@ import { MODULO_PLANO_ICONE } from 'app/models/enums/ModuloPlano';
     imports: [CommonModule, MatButtonModule, MatIconModule, MatSlideToggleModule],
 })
 export class ModulosPlanoComponent {
+    /** Catálogo completo da API; o componente esconde os módulos só do Organizador quando o plano é Individual (ou modoVitrine). */
     @Input() catalogo: ModuloCatalogoItem[] = [];
+    /** Plano 30: tipo escolhido na ficha (TipoPlano; nulo = ainda sem tipo, mostra tudo). Individual e o Gratuito não mostram `SoOrganizador`. */
+    @Input() tipo: number | null = null;
     @Input() sempreLiberados: string[] = [];
     @Input() selecionados: number[] = [];
     @Input() desabilitado = false;
@@ -27,8 +31,14 @@ export class ModulosPlanoComponent {
     @Input() modoVitrine = false;
     @Output() selecionadosChange = new EventEmitter<number[]>();
 
+    /** Módulos que cabem no tipo do plano (Individual, inclusive Gratuito em modoVitrine, sem os `SoOrganizador`). */
+    get visiveis(): ModuloCatalogoItem[] {
+        const individual = this.modoVitrine || this.tipo === TipoPlano.Individual;
+        return individual ? this.catalogo.filter(m => !m.SoOrganizador) : this.catalogo;
+    }
+
     get totalLiberados(): number {
-        return this.catalogo.filter(m => this.liberado(m.Modulo)).length;
+        return this.visiveis.filter(m => this.liberado(m.Modulo)).length;
     }
 
     liberado(modulo: number): boolean {
@@ -50,7 +60,7 @@ export class ModulosPlanoComponent {
     }
 
     marcarTodos(): void {
-        this.emitir(this.catalogo.map(m => m.Modulo));
+        this.emitir(this.visiveis.map(m => m.Modulo));
     }
 
     limpar(): void {

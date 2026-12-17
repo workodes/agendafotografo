@@ -1,3 +1,4 @@
+import { PlanoModuloService } from 'app/core/services/plano-modulo.service';
 import { CommonModule } from '@angular/common';
 import { Component, EventEmitter, Input, OnChanges, OnDestroy, Output, SimpleChanges, inject } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -41,6 +42,9 @@ export class PendenciaFormComponent implements OnChanges, OnDestroy {
     private _fb = inject(FormBuilder);
     private _service = inject(EventoService);
     private _membroService = inject(MembroService);
+    private _planoModulo = inject(PlanoModuloService);
+    /** Plano 30: conta Individual não tem responsável (sem equipe): sem campo e sem Membro/Opcoes; o EVP_MEMBRO_ID carregado volta como está. */
+    get individual(): boolean { return this._planoModulo.Individual(); }
     private _confirmacao = inject(FuseConfirmationService);
 
     @Input({ required: true }) data!: PendenciaDialogData;
@@ -108,8 +112,13 @@ export class PendenciaFormComponent implements OnChanges, OnDestroy {
 
         // Membros ativos; o responsável já gravado entra mesmo inativo (marcado com "(inativo)").
         const gravado = p?.EVP_MEMBRO_ID ?? null;
-        this.carregandoMembros = true;
         this._subMembros?.unsubscribe();
+        if (this.individual) {
+            this.membros = [];
+            this.carregandoMembros = false;
+            return;
+        }
+        this.carregandoMembros = true;
         this._subMembros = this._membroService.Opcoes(true, gravado).subscribe({
             next: opcoes => {
                 this.membros = (opcoes ?? []).map(o =>

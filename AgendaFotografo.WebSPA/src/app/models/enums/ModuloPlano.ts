@@ -61,6 +61,9 @@ export function textoVendaModulo(modulo: number): string {
 /** Texto padrão do 403 de módulo: "<Nome> não está disponível no seu plano." */
 export const SUFIXO_BLOQUEIO_MODULO = ' não está disponível no seu plano.';
 
+/** Plano 30: 403 de recurso de equipe, no plural ("Organizadores não estão disponíveis no seu plano."). */
+export const SUFIXO_BLOQUEIO_RECURSO_PLURAL = ' não estão disponíveis no seu plano.';
+
 /** Lê o módulo a partir do texto do 403 da API (nulo se o texto não for de módulo ou o nome não for conhecido). */
 export function moduloDoBloqueio(texto: unknown): ModuloPlano | null {
     if (typeof texto !== 'string' || !texto.endsWith(SUFIXO_BLOQUEIO_MODULO)) {
@@ -71,7 +74,10 @@ export function moduloDoBloqueio(texto: unknown): ModuloPlano | null {
     return achado ? (Number(achado[0]) as ModuloPlano) : null;
 }
 
-/** O texto é o 403 de módulo do plano (mesmo com nome de módulo que o SPA ainda não conhece). */
+/**
+ * O texto é o 403 do plano: de módulo ("... não está disponível no seu plano.", mesmo com nome que o SPA ainda não conhece) ou de recurso de
+ * equipe do plano Individual (plano 30: "... não estão disponíveis no seu plano.").
+ */
 export function ehBloqueioDeModulo(texto: unknown): boolean {
-    return typeof texto === 'string' && texto.endsWith(SUFIXO_BLOQUEIO_MODULO);
+    return typeof texto === 'string' && (texto.endsWith(SUFIXO_BLOQUEIO_MODULO) || texto.endsWith(SUFIXO_BLOQUEIO_RECURSO_PLURAL));
 }

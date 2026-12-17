@@ -18,7 +18,7 @@
         <div class="flex flex-wrap items-center gap-2">
             <span class="leading-none rounded-full px-2.5 py-1 text-xs font-semibold" [ngClass]="prioridadeCor[p.EVP_PRIORIDADE]">{{ prioridadeRotulo[p.EVP_PRIORIDADE] }}</span>
             <app-pendencia-status-chip [item]="p" (alterado)="carregar()"></app-pendencia-status-chip>
-            <span *ngIf="p.EVP_MEMBRO_ID" class="text-xs text-secondary break-words min-w-0">{{ p.MEM_NOME }}<span *ngIf="p.MEM_ATIVO === false"> (inativo)</span></span>
+            <span *ngIf="p.EVP_MEMBRO_ID && !individual" class="text-xs text-secondary break-words min-w-0">{{ p.MEM_NOME }}<span *ngIf="p.MEM_ATIVO === false"> (inativo)</span></span>
         </div>
     </div>
 </ng-template>

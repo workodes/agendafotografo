@@ -53,8 +53,10 @@ public class VitrineConsulta(EfDbContext db, VitrineCache cache, IConfiguration 
             var gratuito = p.Id == PlanosPadrao.GratuitoId;
             IReadOnlyList<string> itens = gratuito
                 ? [.. PlanosPadrao.ItensVitrineGratuito]
-                : [PlanosPadrao.TextoBaseVitrine, .. porPlano[p.Id]
+                : [p.PLA_TIPO == TipoPlano.Individual ? PlanosPadrao.TextoBaseVitrineIndividual : PlanosPadrao.TextoBaseVitrine, .. porPlano[p.Id]
                     .Where(m => ModulosCatalogo.Existe(m.PLM_MODULO)) // valor reservado (ex.: 3) não libera nada e não aparece
+                    // Plano 30: módulo só de Organizador não aparece no cartão do plano Individual (linha antiga no banco, sem efeito)
+                    .Where(m => p.PLA_TIPO != TipoPlano.Individual || !ModulosCatalogo.SoOrganizador.Contains(m.PLM_MODULO))
                     .OrderBy(m => (int)m.PLM_MODULO)
                     .Select(m => string.IsNullOrWhiteSpace(m.PLM_TEXTO_LANDING) ? ModulosCatalogo.Nome(m.PLM_MODULO) : m.PLM_TEXTO_LANDING.Trim())];
 

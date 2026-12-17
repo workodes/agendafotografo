@@ -4,11 +4,11 @@
             <h2 id="titulo-modulos-plano" class="text-lg font-bold text-accent">{{ modoVitrine ? 'Módulos no menu do Gratuito (com cadeado)' : 'Módulos liberados neste plano' }}</h2>
             <span class="leading-none rounded-full px-3 py-1.5 text-xs font-semibold inline-flex items-center whitespace-nowrap bg-primary-100 text-primary-800"
                 aria-live="polite">
-                {{ totalLiberados }} de {{ catalogo.length }} {{ modoVitrine ? 'no menu' : 'liberados' }}
+                {{ totalLiberados }} de {{ visiveis.length }} {{ modoVitrine ? 'no menu' : 'liberados' }}
             </span>
         </div>
         <div class="flex items-center gap-1">
-            <button mat-button type="button" color="primary" [disabled]="desabilitado || totalLiberados === catalogo.length" (click)="marcarTodos()">Marcar todos</button>
+            <button mat-button type="button" color="primary" [disabled]="desabilitado || totalLiberados === visiveis.length" (click)="marcarTodos()">Marcar todos</button>
             <button mat-button type="button" [disabled]="desabilitado || totalLiberados === 0" (click)="limpar()">Limpar</button>
         </div>
     </div>
@@ -19,7 +19,7 @@
     </div>
 
     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <div *ngFor="let m of catalogo; trackBy: trackModulo"
+        <div *ngFor="let m of visiveis; trackBy: trackModulo"
             class="flex items-start gap-3 rounded-xl border p-3 transition-colors"
             [ngClass]="liberado(m.Modulo) ? 'border-primary-200 bg-primary-50' : 'border-gray-200 bg-gray-50'">
             <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full"

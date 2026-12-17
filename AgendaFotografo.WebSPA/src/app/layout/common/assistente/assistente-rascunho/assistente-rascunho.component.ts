@@ -1,5 +1,6 @@
 import { NgFor, NgIf } from '@angular/common';
-import { Component, DoCheck, EventEmitter, Input, OnDestroy, OnInit, Output } from '@angular/core';
+import { Component, DoCheck, EventEmitter, Input, OnDestroy, OnInit, Output, inject } from '@angular/core';
+import { PlanoModuloService } from 'app/core/services/plano-modulo.service';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
@@ -69,7 +70,14 @@ export class AssistenteRascunhoComponent implements OnInit, DoCheck, OnDestroy {
         private _route: ActivatedRoute,
     ) { }
 
+    private _planoModulo = inject(PlanoModuloService);
+    /** Plano 30: conta Individual (sem equipe nem organizador): o rascunho não tem Organizador nem Membros e confirmar não escala ninguém. */
+    get individual(): boolean { return this._planoModulo.Individual(); }
+
     get membros(): ChatRascunhoMembro[] {
+        if (this.individual) {
+            return [];
+        }
         return this.mensagem.Rascunho?.Membros ?? [];
     }
 
@@ -98,8 +106,14 @@ export class AssistenteRascunhoComponent implements OnInit, DoCheck, OnDestroy {
 
     ngOnInit(): void {
         const e = this.mensagem.Rascunho?.Evento;
+        if (this.individual && this.mensagem.Rascunho) {
+            // Rascunho antigo (da conversa guardada) com organizador ou membros: descarta, o Individual não os tem.
+            this.mensagem.Rascunho.Membros = [];
+            this.mensagem.Rascunho.Evento.EVE_ORGANIZADOR_ID = null;
+            this.mensagem.Rascunho.Evento.OrganizadorNome = null;
+        }
         this.tipos = e?.EVE_TIPO_EVENTO_ID ? [{ Id: e.EVE_TIPO_EVENTO_ID, Nome: e.TipoEventoNome ?? '' }] : [];
-        this.organizadores = e?.EVE_ORGANIZADOR_ID ? [{ Id: e.EVE_ORGANIZADOR_ID, Nome: e.OrganizadorNome ?? '' }] : [];
+        this.organizadores = !this.individual && e?.EVE_ORGANIZADOR_ID ? [{ Id: e.EVE_ORGANIZADOR_ID, Nome: e.OrganizadorNome ?? '' }] : [];
 
         this.form = this._fb.group({
             nome: [e?.EVE_NOME ?? '', [Validators.required, Validators.maxLength(200)]],
@@ -110,7 +124,7 @@ export class AssistenteRascunhoComponent implements OnInit, DoCheck, OnDestroy {
             cidade: [e?.EVE_CIDADE ?? '', [Validators.required, Validators.maxLength(100)]],
             local: [e?.EVE_LOCAL ?? '', [Validators.maxLength(200)]],
             linkInscricao: [e?.EVE_LINK_INSCRICAO ?? '', [urlHttp]],
-            organizadorId: [e?.EVE_ORGANIZADOR_ID ?? null as string | null],
+            organizadorId: [(this.individual ? null : e?.EVE_ORGANIZADOR_ID) ?? null as string | null],
             status: [e?.EVE_STATUS ?? StatusEvento.Pendente],
         });
         this._ultimoDesabilitado = this.desabilitado;
@@ -129,7 +143,7 @@ export class AssistenteRascunhoComponent implements OnInit, DoCheck, OnDestroy {
         this._chat.Opcoes().pipe(takeUntil(this._destroy$)).subscribe({
             next: o => {
                 this.tipos = this.mesclar(o.tipos, this.tipos);
-                this.organizadores = this.mesclar(o.organizadores, this.organizadores);
+                this.organizadores = this.individual ? [] : this.mesclar(o.organizadores, this.organizadores);
             },
             error: () => { /* mantém só a opção escolhida pela IA */ },
         });
@@ -207,7 +221,7 @@ export class AssistenteRascunhoComponent implements OnInit, DoCheck, OnDestroy {
             return;
         }
         this.sincronizar();
-        const membros = [...this.mensagem.Rascunho.Membros];
+        const membros = this.individual ? [] : [...this.mensagem.Rascunho.Membros];
         const evento = this.montarEvento();
 
         this.erro = '';
@@ -268,7 +282,7 @@ export class AssistenteRascunhoComponent implements OnInit, DoCheck, OnDestroy {
         this.sincronizar();
         const { Evento, Membros } = this.mensagem.Rascunho;
         // O rascunho vai só no estado da navegação (nunca na URL). A escala é manual: a ficha apenas avisa quem escalar.
-        this._router.navigate(['/assinante/eventos/novo'], { state: { rascunhoAssistente: { Evento, Membros } }, onSameUrlNavigation: 'reload' });
+        this._router.navigate(['/assinante/eventos/novo'], { state: { rascunhoAssistente: { Evento, Membros: this.individual ? [] : Membros } }, onSameUrlNavigation: 'reload' });
         this.fechar.emit();
     }
 
@@ -310,8 +324,8 @@ export class AssistenteRascunhoComponent implements OnInit, DoCheck, OnDestroy {
         e.EVE_CIDADE = (v.cidade ?? '').trim();
         e.EVE_LOCAL = (v.local ?? '').trim() || null;
         e.EVE_LINK_INSCRICAO = normalizarUrl(v.linkInscricao) || null;
-        e.EVE_ORGANIZADOR_ID = v.organizadorId || null;
-        e.OrganizadorNome = v.organizadorId ? (this.organizadores.find(o => o.Id === v.organizadorId)?.Nome ?? e.OrganizadorNome) : null;
+        e.EVE_ORGANIZADOR_ID = this.individual ? null : (v.organizadorId || null);
+        e.OrganizadorNome = !this.individual && v.organizadorId ? (this.organizadores.find(o => o.Id === v.organizadorId)?.Nome ?? e.OrganizadorNome) : null;
         e.EVE_STATUS = v.status;
         this._chat.Persistir();
     }
@@ -328,7 +342,7 @@ export class AssistenteRascunhoComponent implements OnInit, DoCheck, OnDestroy {
             EVE_LOCAL: e.EVE_LOCAL ?? null,
             EVE_LINK_INSCRICAO: e.EVE_LINK_INSCRICAO ?? null,
             EVE_STATUS: e.EVE_STATUS,
-            EVE_ORGANIZADOR_ID: e.EVE_ORGANIZADOR_ID ?? null,
+            EVE_ORGANIZADOR_ID: this.individual ? null : (e.EVE_ORGANIZADOR_ID ?? null),
             EVE_INFORMACOES: e.EVE_INFORMACOES ?? null,
         };
         return corpo;

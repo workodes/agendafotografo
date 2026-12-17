@@ -4,4 +4,6 @@ export class ModulosUsuario {
     /** Nome do plano; null = conta sem plano (só a base). */
     PlanoNome: string | null;
     Modulos: number[];
+    /** Plano 30: TipoPlano (1 Individual, 2 Organizador); null = Admin/Fotografo (não chamam este endpoint). */
+    PlanoTipo?: number | null;
 }

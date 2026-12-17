@@ -1,7 +1,8 @@
 import { PaginaCabecalhoComponent } from 'app/modules/shared/components/pagina-cabecalho/pagina-cabecalho.component';
 import { BreakpointObserver } from '@angular/cdk/layout';
 import { CommonModule } from '@angular/common';
-import { ChangeDetectorRef, Component, OnDestroy, OnInit, ViewChild } from '@angular/core';
+import { ChangeDetectorRef, Component, OnDestroy, OnInit, ViewChild, inject } from '@angular/core';
+import { PlanoModuloService } from 'app/core/services/plano-modulo.service';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatButtonToggleModule } from '@angular/material/button-toggle';
@@ -81,6 +82,10 @@ type Visao = 'lista' | 'quadro';
     ],
 })
 export class PendenciaIndexComponent implements OnInit, OnDestroy {
+    private _planoModulo = inject(PlanoModuloService);
+    /** Plano 30: conta Individual (sem equipe): sem filtro, coluna e texto de Responsável. */
+    get individual(): boolean { return this._planoModulo.Individual(); }
+
     // ---- Estado vindo da query string ----
     visao: Visao = 'lista';
     status = STATUS_PADRAO;
@@ -460,7 +465,8 @@ export class PendenciaIndexComponent implements OnInit, OnDestroy {
         const prioridade = Number(q.get('prioridade'));
         this.prioridade = Number.isInteger(prioridade) && prioridade >= 1 && prioridade <= 3 ? prioridade : null;
 
-        this.membroId = GUID.test(q.get('membroId') ?? '') ? q.get('membroId') : null;
+        // Plano 30: conta Individual não tem responsável: ?membroId= é ignorado.
+        this.membroId = !this.individual && GUID.test(q.get('membroId') ?? '') ? q.get('membroId') : null;
 
         const prazo = q.get('prazo') ?? '';
         this.prazo = PRAZO_VALIDOS.includes(prazo) ? prazo : PRAZO_PADRAO;

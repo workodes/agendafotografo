@@ -73,13 +73,21 @@
                 <mat-error>{{ erro('PLA_TIPO') }}</mat-error>
             </mat-form-field>
             <p id="dica-tipo-plano" class="sm:col-span-3 text-xs text-secondary m-0 pb-1">
-                <ng-container *ngIf="ehGratuito; else dicaTipoGeral">O plano Gratuito é sempre Individual.</ng-container>
-                <ng-template #dicaTipoGeral>Individual: plano de fotógrafo, oferecido na conta Gratuito. Organizador: plano de quem coordena equipes.</ng-template>
+                <ng-container *ngIf="ehGratuito; else dicaTipoAutocadastro">O plano Gratuito é sempre Individual.</ng-container>
+                <ng-template #dicaTipoAutocadastro>
+                    <ng-container *ngIf="tipoTravadoOrganizador; else dicaTipoGeral">O plano do autocadastro é sempre do tipo Organizador.</ng-container>
+                </ng-template>
+                <ng-template #dicaTipoGeral>Individual: plano de fotógrafo, sem equipe, organizadores nem escala. Organizador: plano de quem coordena equipes.</ng-template>
             </p>
+            <!-- Plano 30: trocar o tipo de um plano com assinantes muda as contas na hora -->
+            <div *ngIf="avisoTrocaTipo" role="status" class="sm:col-span-3 flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+                <mat-icon class="icon-size-5 shrink-0 text-amber-600" svgIcon="heroicons_outline:exclamation-triangle"></mat-icon>
+                <span>As contas deste plano mudam na hora: no Individual, equipe, organizadores e escala ficam guardados e escondidos.</span>
+            </div>
         </form>
 
         <!-- Plano 27: no Gratuito os módulos marcados aparecem no menu com cadeado (modoVitrine), sem liberar o uso -->
-        <app-modulos-plano [catalogo]="catalogo" [sempreLiberados]="sempreLiberados" [selecionados]="modulos" [modoVitrine]="ehGratuito"
+        <app-modulos-plano [catalogo]="catalogo" [sempreLiberados]="sempreLiberadosDoTipo" [selecionados]="modulos" [modoVitrine]="ehGratuito" [tipo]="tipoAtual"
             [desabilitado]="salvando" (selecionadosChange)="aoMudarModulos($event)"></app-modulos-plano>
 
         <!-- Vitrine na landing (plano 26: os planos ativos e com "Mostrar na landing" aparecem na página inicial do site) -->

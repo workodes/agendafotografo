@@ -20,6 +20,7 @@ namespace AgendaFotografo.WebApi.Controllers;
 /// assinante do usuário logado (<see cref="AssinanteEscopo"/>); registro de outro assinante = 404. Módulo Candidaturas do plano.
 /// </summary>
 [Authorize(Roles = RoleNames.Assinante)]
+[SomenteOrganizador("Grupos não estão disponíveis no seu plano.")]
 [ModuloPlano(ModuloPlano.Candidaturas)]
 public class GrupoController(
     IBaseRepository<Grupo> repGrupo,

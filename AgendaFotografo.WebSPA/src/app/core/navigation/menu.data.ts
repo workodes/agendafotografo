@@ -124,6 +124,8 @@ export class MenuData {
                 title: 'Cadastros',
                 type: 'collapsable',
                 icon: 'heroicons_outline:folder-open',
+                // Plano 30: o plano Individual não tem cadastros de equipe (o Checklist padrão abre pelo botão da tela Pendências).
+                meta: { somenteOrganizador: true },
                 children: [
                     {
                         id: 'cadastros.equipe',
@@ -154,13 +156,6 @@ export class MenuData {
                         icon: 'heroicons_outline:user-group',
                         link: `/${ROLE_NAMES.Assinante.toLowerCase()}/grupos`,
                         meta: { modulo: ModuloPlano.Candidaturas },
-                    },
-                    {
-                        id: 'cadastros.checklist-padrao',
-                        title: 'Checklist padrão',
-                        type: 'basic',
-                        icon: 'heroicons_outline:clipboard-document-list',
-                        link: `/${ROLE_NAMES.Assinante.toLowerCase()}/checklist-padrao`,
                     },
                 ],
             },

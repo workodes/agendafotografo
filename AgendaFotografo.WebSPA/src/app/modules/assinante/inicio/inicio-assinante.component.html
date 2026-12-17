@@ -7,7 +7,7 @@
     </div>
 
     <!-- Cartões (KPIs compactos, todos da mesma altura) -->
-    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 lg:gap-5">
+    <div class="grid grid-cols-2 gap-4 lg:gap-5" [ngClass]="individual ? 'lg:grid-cols-3' : 'lg:grid-cols-4'">
 
         <!-- Hoje e amanhã -->
         <div *ngFor="let i of (estadoAgenda === 'carregando' ? [1, 2] : [])" class="flex items-center gap-3 px-4 py-3 min-h-[5rem] rounded-2xl shadow bg-card animate-pulse motion-reduce:animate-none" role="status" aria-label="Carregando">
@@ -41,19 +41,19 @@
             </a>
         </ng-container>
 
-        <!-- No mês e Sem equipe -->
+        <!-- No mês e Sem equipe (plano 30: o Individual só tem "No mês") -->
         <ng-container *ngIf="estadoResumo === 'carregando'">
-            <div *ngFor="let i of [1, 2]" class="flex items-center gap-3 px-4 py-3 min-h-[5rem] rounded-2xl shadow bg-card animate-pulse motion-reduce:animate-none" role="status" aria-label="Carregando">
+            <div *ngFor="let i of (individual ? [1] : [1, 2])" class="flex items-center gap-3 px-4 py-3 min-h-[5rem] rounded-2xl shadow bg-card animate-pulse motion-reduce:animate-none" role="status" aria-label="Carregando">
                 <div class="shrink-0 w-10 h-10 rounded-full bg-gray-200"></div>
                 <div class="flex flex-col flex-auto gap-2"><div class="h-3 w-1/2 rounded bg-gray-200"></div><div class="h-6 w-2/3 rounded bg-gray-200"></div></div>
             </div>
         </ng-container>
         <button *ngIf="estadoResumo === 'erro'" type="button" class="col-span-2 flex flex-col justify-center items-start px-4 py-3 min-h-[5rem] rounded-2xl shadow bg-card text-left" (click)="carregarResumo(false)">
-            <span class="text-sm font-medium text-secondary">No mês e sem equipe</span>
+            <span class="text-sm font-medium text-secondary">{{ individual ? 'No mês' : 'No mês e sem equipe' }}</span>
             <span class="mt-1 text-sm text-secondary">Não foi possível carregar. Tentar de novo</span>
         </button>
         <ng-container *ngIf="estadoResumo === 'pronto' && resumo">
-            <a class="flex items-center gap-3 px-4 py-3 min-h-[5rem] rounded-2xl shadow bg-card min-w-0 hover:shadow-md" routerLink="/assinante/agenda" [queryParams]="{ mes: mesIso }">
+            <a class="flex items-center gap-3 px-4 py-3 min-h-[5rem] rounded-2xl shadow bg-card min-w-0 hover:shadow-md" [ngClass]="individual ? 'col-span-2 lg:col-span-1' : ''" routerLink="/assinante/agenda" [queryParams]="{ mes: mesIso }">
                 <span class="shrink-0 flex items-center justify-center w-10 h-10 rounded-full bg-primary-100 text-primary-700"><mat-icon class="icon-size-5" svgIcon="heroicons_outline:calendar-days"></mat-icon></span>
                 <div class="flex flex-col min-w-0">
                     <div class="text-sm font-medium text-secondary truncate">No mês</div>
@@ -67,7 +67,7 @@
                     </div>
                 </div>
             </a>
-            <a class="flex items-center gap-3 px-4 py-3 min-h-[5rem] rounded-2xl shadow bg-card min-w-0 hover:shadow-md" routerLink="/assinante/agenda" [queryParams]="{ mes: mesIso }">
+            <a *ngIf="!individual" class="flex items-center gap-3 px-4 py-3 min-h-[5rem] rounded-2xl shadow bg-card min-w-0 hover:shadow-md" routerLink="/assinante/agenda" [queryParams]="{ mes: mesIso }">
                 <span class="shrink-0 flex items-center justify-center w-10 h-10 rounded-full bg-primary-100 text-primary-700"><mat-icon class="icon-size-5" svgIcon="heroicons_outline:user-group"></mat-icon></span>
                 <div class="flex flex-col min-w-0">
                     <div class="text-sm font-medium text-secondary truncate">Sem equipe em {{ resumo.SemEquipe.Dias }} dias</div>
@@ -160,10 +160,10 @@
     </div>
 
     <!-- Linha 3: altura fixa a partir de lg -->
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 lg:gap-5 lg:h-[340px]">
+    <div class="grid grid-cols-1 gap-4 lg:gap-5 lg:h-[340px]" [ngClass]="individual ? 'lg:grid-cols-2' : 'lg:grid-cols-3'">
 
-        <!-- Equipe -->
-        <section class="flex flex-col min-w-0 min-h-0 h-full rounded-2xl shadow bg-card overflow-hidden">
+        <!-- Equipe (plano 30: some no plano Individual) -->
+        <section *ngIf="!individual" class="flex flex-col min-w-0 min-h-0 h-full rounded-2xl shadow bg-card overflow-hidden">
             <div class="flex flex-col justify-center px-4 sm:px-5 min-h-[4rem] shrink-0 border-b">
                 <h2 class="text-lg font-semibold leading-tight text-accent-900">Equipe</h2>
                 <div class="text-sm text-secondary leading-tight">Escalas e disponibilidade</div>
@@ -242,8 +242,8 @@
         <!-- Cidades e organizadores -->
         <section class="flex flex-col min-w-0 min-h-0 h-full rounded-2xl shadow bg-card overflow-hidden">
             <div class="flex flex-col justify-center gap-1.5 px-4 sm:px-5 min-h-[4rem] shrink-0 border-b py-2">
-                <h2 class="text-lg font-semibold leading-tight text-accent-900">Cidades e organizadores</h2>
-                <div class="inline-flex self-start rounded-full border overflow-hidden" role="group" aria-label="Escolher a lista">
+                <h2 class="text-lg font-semibold leading-tight text-accent-900">{{ individual ? 'Cidades' : 'Cidades e organizadores' }}</h2>
+                <div *ngIf="!individual" class="inline-flex self-start rounded-full border overflow-hidden" role="group" aria-label="Escolher a lista">
                     <button type="button" class="px-3 py-0.5 text-sm font-medium"
                             [ngClass]="aba === 'cidade' ? 'bg-primary text-on-primary' : 'hover:bg-gray-50'"
                             [attr.aria-pressed]="aba === 'cidade'" (click)="escolherAba('cidade')">Cidades</button>
@@ -259,8 +259,8 @@
                 <ng-container *ngTemplateOutlet="erroResumo"></ng-container>
 
                 <ng-container *ngIf="estadoResumo === 'pronto' && resumo">
-                    <ng-container *ngTemplateOutlet="lista; context: { barras: aba === 'cidade' ? cidades : organizadores }"></ng-container>
-                    <div *ngIf="aba === 'organizador' && resumo.SemOrganizador > 0" class="mt-4 text-sm text-secondary">Sem organizador: {{ resumo.SemOrganizador }}</div>
+                    <ng-container *ngTemplateOutlet="lista; context: { barras: (individual || aba === 'cidade') ? cidades : organizadores }"></ng-container>
+                    <div *ngIf="!individual && aba === 'organizador' && resumo.SemOrganizador > 0" class="mt-4 text-sm text-secondary">Sem organizador: {{ resumo.SemOrganizador }}</div>
                 </ng-container>
             </div>
         </section>

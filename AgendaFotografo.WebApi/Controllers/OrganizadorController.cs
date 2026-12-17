@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using AgendaFotografo.Domain.Constants;
 using AgendaFotografo.Domain.Entities;
 using AgendaFotografo.Domain.Interfaces;
+using AgendaFotografo.WebApi.Attributes;
 using AgendaFotografo.WebApi.Helpers;
 using AgendaFotografo.WebApi.Models;
 using AgendaFotografo.WebApi.Models.Cadastros;
@@ -18,6 +19,7 @@ namespace AgendaFotografo.WebApi.Controllers;
 /// (<see cref="AssinanteEscopo"/>); registro de outro assinante = 404.
 /// </summary>
 [Authorize(Roles = RoleNames.Assinante)]
+[SomenteOrganizador("Organizadores não estão disponíveis no seu plano.")]
 public class OrganizadorController(
     IBaseRepository<Organizador> repOrganizador,
     IUnitOfWork unitOfWork,

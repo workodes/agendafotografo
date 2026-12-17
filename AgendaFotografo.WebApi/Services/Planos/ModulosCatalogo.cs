@@ -23,6 +23,12 @@ public static class ModulosCatalogo
         [ModuloPlano.Candidaturas] = "Grupos da equipe e vagas nos eventos: os fotógrafos se candidatam e o coordenador aprova e escala."
     };
 
+    /// <summary>
+    /// Módulos que só existem para o plano do tipo Organizador (plano 30): ferramentas de equipe. Negados ao plano Individual pelo
+    /// <see cref="ModulosAcesso"/> mesmo que haja linha em <c>PLANOMODULOS</c>.
+    /// </summary>
+    public static IReadOnlySet<ModuloPlano> SoOrganizador { get; } = new HashSet<ModuloPlano> { ModuloPlano.VisaoSemana, ModuloPlano.Candidaturas };
+
     /// <summary>Todos os módulos do enum, na ordem dos valores.</summary>
     public static IReadOnlyList<ModuloPlano> Todos { get; } = [.. Enum.GetValues<ModuloPlano>().OrderBy(m => (int)m)];
 
@@ -42,7 +48,8 @@ public static class ModulosCatalogo
 
     public static ModulosCatalogoResponse Montar() => new()
     {
-        Liberaveis = [.. Todos.Select(m => new ModuloCatalogoItem { Modulo = m, Nome = Nome(m), Descricao = Descricao(m) })],
-        SempreLiberados = [.. PlanosPadrao.ModulosBase]
+        Liberaveis = [.. Todos.Select(m => new ModuloCatalogoItem { Modulo = m, Nome = Nome(m), Descricao = Descricao(m), SoOrganizador = SoOrganizador.Contains(m) })],
+        SempreLiberados = [.. PlanosPadrao.ModulosBase],
+        SempreLiberadosIndividual = [.. PlanosPadrao.ModulosBaseIndividual]
     };
 }

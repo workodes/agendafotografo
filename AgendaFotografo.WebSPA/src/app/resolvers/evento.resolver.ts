@@ -1,6 +1,7 @@
 import { inject } from '@angular/core';
 import { ActivatedRouteSnapshot, ResolveFn } from '@angular/router';
 import { catchError, forkJoin, of, switchMap } from 'rxjs';
+import { PlanoModuloService } from 'app/core/services/plano-modulo.service';
 import { EventoService } from 'app/services/evento.service';
 import { OrganizadorService } from 'app/services/organizador.service';
 import { TipoEventoService } from 'app/services/tipo-evento.service';
@@ -13,26 +14,35 @@ export const eventoFichaResolver: ResolveFn<any> = (route: ActivatedRouteSnapsho
     const tipoService = inject(TipoEventoService);
     const organizadorService = inject(OrganizadorService);
     const errorHandler = inject(AuthorizationErrorHandlerService);
+    const planoModulo = inject(PlanoModuloService);
     const id = route.paramMap.get('id');
 
-    if (!id) {
-        return forkJoin({
-            evento: of(null),
-            equipe: of([]),
-            pendencias: of([]),
-            tipos: tipoService.Opcoes(true),
-            organizadores: organizadorService.Opcoes(true),
-        }).pipe(catchError(error => errorHandler.handle(error)));
-    }
+    // Plano 30: o plano Individual não tem equipe nem organizador: não chama Evento/Membros nem Organizador/Opcoes (a API responde 403).
+    // O tipo do plano vem carregado (login ou initialDataResolver); GarantirCarregado cobre o caso de ainda não ter vindo.
+    return planoModulo.GarantirCarregado().pipe(
+        switchMap(() => {
+            const individual = planoModulo.Individual();
 
-    return service.Get(id).pipe(
-        switchMap(evento => forkJoin({
-            evento: of(evento),
-            equipe: service.Membros(id),
-            pendencias: service.Pendencias(id),
-            tipos: tipoService.Opcoes(true, evento.EVE_TIPO_EVENTO_ID),
-            organizadores: organizadorService.Opcoes(true, evento.EVE_ORGANIZADOR_ID),
-        })),
+            if (!id) {
+                return forkJoin({
+                    evento: of(null),
+                    equipe: of([]),
+                    pendencias: of([]),
+                    tipos: tipoService.Opcoes(true),
+                    organizadores: individual ? of([]) : organizadorService.Opcoes(true),
+                });
+            }
+
+            return service.Get(id).pipe(
+                switchMap(evento => forkJoin({
+                    evento: of(evento),
+                    equipe: individual ? of([]) : service.Membros(id),
+                    pendencias: service.Pendencias(id),
+                    tipos: tipoService.Opcoes(true, evento.EVE_TIPO_EVENTO_ID),
+                    organizadores: individual ? of([]) : organizadorService.Opcoes(true, evento.EVE_ORGANIZADOR_ID),
+                })),
+            );
+        }),
         catchError(error => errorHandler.handle(error)),
     );
 };

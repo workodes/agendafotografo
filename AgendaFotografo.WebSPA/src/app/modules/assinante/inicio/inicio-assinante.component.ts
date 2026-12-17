@@ -47,6 +47,8 @@ interface BarraLista {
 })
 export class InicioAssinanteComponent implements OnInit {
     private _planoModulo = inject(PlanoModuloService);
+    /** Plano 30: conta Individual (sem equipe nem organizador): sem cartão, bloco e chip de equipe; "Cidades" no lugar de "Cidades e organizadores". */
+    get individual(): boolean { return this._planoModulo.Individual(); }
 
     /** Plano 24: cartões Hoje/Amanhã abrem a Visão do dia; sem o módulo Visão da semana, a Agenda no dia. */
     destinoDia(data: string): DestinoDia {
@@ -170,6 +172,9 @@ export class InicioAssinanteComponent implements OnInit {
 
     /** Eventos Pendente/Confirmado sem ninguém escalado ganham o chip "Sem equipe" (mesma regra do cartão, só para os próximos 7 dias). */
     semEquipe(evento: EventoListItem): boolean {
+        if (this.individual) {
+            return false;
+        }
         return (evento.EVE_STATUS === StatusEvento.Pendente || evento.EVE_STATUS === StatusEvento.Confirmado) && !(evento.Equipe?.length);
     }
 

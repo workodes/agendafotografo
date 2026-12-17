@@ -78,6 +78,9 @@ export class NavigationService {
         return itens
             .filter(item => {
                 const modulo = item.meta?.modulo as ModuloPlano | undefined;
+                // Plano 30: item `meta.somenteOrganizador` some no plano Individual.
+                if (item.meta?.somenteOrganizador && this._planoModulo.Individual())
+                    return false;
                 return !modulo || this._planoModulo.Liberado(modulo);
             })
             .map(item => item.children ? { ...item, children: this.filtrarPorModulo(item.children) } : item)

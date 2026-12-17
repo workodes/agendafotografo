@@ -33,6 +33,12 @@ public class LoginResponse
     /// </summary>
     public ModuloPlano[]? Modulos { get; set; }
 
+    /// <summary>
+    /// Tipo do plano da conta (plano 30; <see cref="TipoPlano"/>: 1 Individual, 2 Organizador). Nulo para Admin, Fotografo (Gratuito) e na
+    /// resposta pendente; Assinante sem plano = Organizador.
+    /// </summary>
+    public TipoPlano? PlanoTipo { get; set; }
+
     /// <summary>Verdadeiro quando o e-mail da conta ainda precisa ser confirmado (plano 18): <c>Token</c> vem vazio e só valem <c>Email</c>, <c>EnvioFalhou</c> e <c>ReenviarEmSegundos</c>.</summary>
     public bool ConfirmacaoPendente { get; set; }
 

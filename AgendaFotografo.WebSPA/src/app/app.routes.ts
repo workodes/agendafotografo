@@ -29,6 +29,7 @@ const rotasAdmin: Route[] = [
 ];
 
 // Área do Assinante (coordenador): Equipe, Organizadores e Tipos de evento (plano 02); Eventos e Visão do dia (plano 03); Agenda (plano 04); Pendências (plano 06); Checklist padrão (plano 07); Início (plano 08); Financeiro (plano 22); Evento de outra equipe (plano 23). Link público etc. entram aqui, um plano por módulo.
+// Plano 30: equipe, organizadores, tipos-evento e grupos têm `data.somenteOrganizador` + ModuloGuard (plano Individual vai para "não disponível"); checklist-padrao fica sem guarda.
 // Plano 24: as rotas de módulos do plano têm `data.modulo` + ModuloGuard (não liberado: Início vai para a Agenda; os demais para
 // "não disponível"). As outras (Agenda, ficha do evento, Pendências e Checklist padrão, cadastros, escalas) são a base, sempre liberada.
 const rotasAssinante: Route[] = [
@@ -42,12 +43,12 @@ const rotasAssinante: Route[] = [
     { path: 'pendencias', data: { titulo: 'Pendências' }, loadChildren: () => import('app/modules/assinante/pendencias/pendencias.routes') },
     // Financeiro (plano 22): carteira do coordenador (Lançamentos, Dashboard e Fixos). Só no bloco do Assinante.
     { path: 'financeiro', canActivate: [ModuloGuard], data: { titulo: 'Financeiro', modulo: ModuloPlano.Financeiro }, loadChildren: () => import('app/modules/assinante/financeiro/financeiro.routes') },
-    { path: 'equipe', data: { titulo: 'Equipe' }, loadChildren: () => import('app/modules/assinante/equipe/equipe.routes') },
-    { path: 'organizadores', data: { titulo: 'Organizadores' }, loadChildren: () => import('app/modules/assinante/organizadores/organizadores.routes') },
+    { path: 'equipe', canActivate: [ModuloGuard], data: { titulo: 'Equipe', somenteOrganizador: true }, loadChildren: () => import('app/modules/assinante/equipe/equipe.routes') },
+    { path: 'organizadores', canActivate: [ModuloGuard], data: { titulo: 'Organizadores', somenteOrganizador: true }, loadChildren: () => import('app/modules/assinante/organizadores/organizadores.routes') },
     { path: 'checklist-padrao', data: { titulo: 'Checklist padrão' }, loadChildren: () => import('app/modules/assinante/checklist-padrao/checklist-padrao.routes') },
-    { path: 'tipos-evento', data: { titulo: 'Tipos de evento' }, loadChildren: () => import('app/modules/assinante/tipos-evento/tipos-evento.routes') },
+    { path: 'tipos-evento', canActivate: [ModuloGuard], data: { titulo: 'Tipos de evento', somenteOrganizador: true }, loadChildren: () => import('app/modules/assinante/tipos-evento/tipos-evento.routes') },
     // Plano 25: Grupos da equipe (módulo Candidaturas; sem o módulo vai para "não disponível").
-    { path: 'grupos', canActivate: [ModuloGuard], data: { titulo: 'Grupos', modulo: ModuloPlano.Candidaturas }, loadChildren: () => import('app/modules/assinante/grupos/grupos.routes') },
+    { path: 'grupos', canActivate: [ModuloGuard], data: { titulo: 'Grupos', modulo: ModuloPlano.Candidaturas, somenteOrganizador: true }, loadChildren: () => import('app/modules/assinante/grupos/grupos.routes') },
     // Plano 25: Vagas (candidatura do membro da equipe); sem guarda de módulo (a API só mostra o que o dono liberou).
     { path: 'vagas', data: { titulo: 'Vagas' }, loadChildren: () => import('app/modules/shared/vagas/vagas.routes') },
     // Evento de OUTRA equipe em que o coordenador foi escalado (plano 23): detalhe somente leitura, aberto pela Agenda; sem item de menu.

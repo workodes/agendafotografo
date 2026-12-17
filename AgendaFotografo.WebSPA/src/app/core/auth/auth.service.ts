@@ -244,9 +244,11 @@ export class AuthService {
             // Plano 24: só para a rota inicial ficar síncrona (recarregados a cada entrada no app; a API é quem manda).
             PlanoNome: response.PlanoNome ?? null,
             Modulos: Array.isArray(response.Modulos) ? response.Modulos : null,
+            // Plano 30: tipo do plano (Individual não vê equipe, organizador, escala etc.).
+            PlanoTipo: response.PlanoTipo ?? null,
         };
         localStorage.setItem('usuario', JSON.stringify(usuario));
-        this.planoModulo.Definir(usuario.PlanoNome ?? null, usuario.Modulos ?? null, false);
+        this.planoModulo.Definir(usuario.PlanoNome ?? null, usuario.Modulos ?? null, usuario.PlanoTipo ?? null, false);
 
         this._authenticated = true;
         this.userService.usuario = usuario;

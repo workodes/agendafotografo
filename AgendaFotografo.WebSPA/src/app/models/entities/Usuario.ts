@@ -16,4 +16,6 @@ export class Usuario {
      * cada entrada no app (a API é quem manda). null/ausente = sem filtro.
      */
     Modulos?: number[] | null;
+    /** Plano 30 (só Assinante): tipo do plano (TipoPlano: 1 Individual, 2 Organizador); guardado como os módulos, a API é quem manda. */
+    PlanoTipo?: number | null;
 }

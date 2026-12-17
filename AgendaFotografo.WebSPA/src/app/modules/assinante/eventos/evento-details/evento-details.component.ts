@@ -106,8 +106,11 @@ export class EventoDetailsComponent implements OnInit, AfterViewInit, OnDestroy 
     private _planoModulo = inject(PlanoModuloService);
     /** Seções visíveis (plano 24: Link público só com o módulo no plano). */
     get secoes(): SecaoFicha[] {
-        return SECOES_FICHA.filter(s => !s.modulo || this._planoModulo.Liberado(s.modulo));
+        // Plano 30: o plano Individual não tem a seção Equipe (escala).
+        return SECOES_FICHA.filter(s => (!s.modulo || this._planoModulo.Liberado(s.modulo)) && !(s.id === 'sec-equipe' && this.individual));
     }
+    /** Plano 30: conta de plano Individual (sem equipe, escala nem organizador; o evento é só dela). */
+    get individual(): boolean { return this._planoModulo.Individual(); }
     get linkLiberado(): boolean { return this._planoModulo.Liberado(ModuloPlano.LinkPublico); }
     get candidaturasLiberado(): boolean { return this._planoModulo.Liberado(ModuloPlano.Candidaturas); }
     /** "Ver o dia": Visão do dia, ou a Agenda no dia sem o módulo Visão da semana (plano 24). */
@@ -210,6 +213,9 @@ export class EventoDetailsComponent implements OnInit, AfterViewInit, OnDestroy 
 
     /** "João (Fotógrafo), Maria (Assistente)" para o aviso da faixa do assistente; vazio sem membros. */
     get equipeDoRascunho(): string {
+        if (this.individual) {
+            return '';
+        }
         return (this.rascunhoAssistente?.Membros ?? [])
             .map(m => `${m.MEM_NOME} (${FUNCAO_MEMBRO_ROTULO[m.MEM_FUNCAO] ?? ''})`)
             .join(', ');
@@ -426,7 +432,9 @@ export class EventoDetailsComponent implements OnInit, AfterViewInit, OnDestroy 
             next: criado => {
                 this.salvando = false;
                 this._service.NotificarAlteracao();
-                this._snackBar.open('Evento criado. Agora você já pode escalar a equipe e enviar os arquivos.', 'X', { duration: 6000 });
+                this._snackBar.open(
+                    this.individual ? 'Evento criado. Agora você já pode enviar os arquivos.' : 'Evento criado. Agora você já pode escalar a equipe e enviar os arquivos.',
+                    'X', { duration: 6000 });
                 this._router.navigate([ROTA_EVENTOS, criado.Id], { replaceUrl: true });
             },
             error: error => this.falhaAoSalvar(error),
@@ -752,7 +760,8 @@ export class EventoDetailsComponent implements OnInit, AfterViewInit, OnDestroy 
             EVE_CIDADE: base?.EVE_CIDADE ?? '',
             EVE_LOCAL: base?.EVE_LOCAL ?? '',
             EVE_STATUS: base?.EVE_STATUS ?? StatusEvento.Pendente,
-            EVE_ORGANIZADOR_ID: base?.EVE_ORGANIZADOR_ID ?? null,
+            // Plano 30: no Individual o evento novo nasce sem organizador (nem o do rascunho do assistente); no existente devolve o gravado, sem mexer.
+            EVE_ORGANIZADOR_ID: (this.individual && !e) ? null : (base?.EVE_ORGANIZADOR_ID ?? null),
             EVE_LARGADA_LOCAL: base?.EVE_LARGADA_LOCAL ?? '',
             EVE_LARGADA_LINK: base?.EVE_LARGADA_LINK ?? '',
             EVE_CHEGADA_LOCAL: base?.EVE_CHEGADA_LOCAL ?? '',
@@ -782,7 +791,7 @@ export class EventoDetailsComponent implements OnInit, AfterViewInit, OnDestroy 
 
     // Depois de mudar a data o conflito de cada membro muda: relê a escala.
     private recarregarEquipe(): void {
-        if (!this.evento?.Id) {
+        if (!this.evento?.Id || this.individual) {
             return;
         }
         this._service.Membros(this.evento.Id).subscribe({

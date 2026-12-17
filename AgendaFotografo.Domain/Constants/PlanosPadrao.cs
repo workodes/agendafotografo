@@ -36,6 +36,17 @@ public static class PlanosPadrao
         "Eventos de outras equipes"
     ];
 
+    /// <summary>O que todo plano do tipo Individual tem, sem caixa na tela (plano 30: sem equipe, organizadores nem tipos de evento).</summary>
+    public static readonly IReadOnlyList<string> ModulosBaseIndividual =
+    [
+        "Agenda e ficha do evento (local, rota e arquivos)",
+        "Pendências e checklist padrão",
+        "Eventos de outras equipes"
+    ];
+
+    /// <summary>Primeira linha do cartão dos planos Individuais com módulos na vitrine (plano 30).</summary>
+    public const string TextoBaseVitrineIndividual = "Agenda, ficha do evento e pendências";
+
     /// <summary>Primeira linha do cartão dos planos com módulos na vitrine (a base, que todo plano tem).</summary>
     public const string TextoBaseVitrine = "Agenda, escala, pendências e cadastros da equipe";
 

@@ -60,6 +60,7 @@ public class PlanoController(
     private const string MsgGratuitoInativar = "Este é o plano Gratuito e não pode ser inativado.";
     private const string MsgGratuitoValor = "O plano Gratuito não tem valor.";
     private const string MsgGratuitoTipo = "O plano Gratuito é sempre do tipo Individual.";
+    private const string MsgAutocadastroTipo = "O plano do autocadastro é sempre do tipo Organizador.";
 
     // =====================================================================================================
     // Consultas
@@ -93,6 +94,8 @@ public class PlanoController(
 
             var padraoId = PlanosPadrao.CoordenadorCompletoId;
             var gratuitoId = PlanosPadrao.GratuitoId;
+            // Plano 30: o Individual só conta os módulos válidos para o tipo (linha antiga de módulo só de Organizador não conta)
+            var soOrganizador = ModulosCatalogo.SoOrganizador.ToArray();
             var total = await query.CountAsync(cancellationToken);
             var dados = await query
                 .OrderBy(x => x.PLA_ORDEM).ThenBy(x => x.PLA_NOME).ThenBy(x => x.Id)
@@ -108,7 +111,8 @@ public class PlanoController(
                     PLA_ATIVO = x.PLA_ATIVO,
                     PLA_MOSTRAR_LANDING = x.PLA_MOSTRAR_LANDING,
                     PLA_ORDEM = x.PLA_ORDEM,
-                    QtdModulos = _db.PlanoModulos.Count(m => m.PLM_PLANO_ID == x.Id),
+                    QtdModulos = _db.PlanoModulos.Count(m => m.PLM_PLANO_ID == x.Id
+                        && (x.PLA_TIPO != TipoPlano.Individual || !soOrganizador.Contains(m.PLM_MODULO))),
                     QtdAssinantes = _db.Assinantes.Count(a => a.ASS_PLANO_ID == x.Id),
                     PadraoAutocadastro = x.Id == padraoId,
                     PlanoGratuito = x.Id == gratuitoId
@@ -293,6 +297,8 @@ public class PlanoController(
                 throw new Exception(MsgGratuitoValor);
             if (plano.Id == PlanosPadrao.GratuitoId && model.PLA_TIPO != TipoPlano.Individual)
                 throw new Exception(MsgGratuitoTipo);
+            if (plano.Id == PlanosPadrao.CoordenadorCompletoId && model.PLA_TIPO != TipoPlano.Organizador)
+                throw new Exception(MsgAutocadastroTipo);
             if (plano.Id == PlanosPadrao.CoordenadorCompletoId && !model.PLA_MOSTRAR_LANDING)
                 throw new Exception(MsgAutocadastroVitrine);
 

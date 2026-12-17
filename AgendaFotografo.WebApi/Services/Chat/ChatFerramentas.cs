@@ -53,6 +53,7 @@ public class ChatFerramentas(
     private const int MaximoSemelhantes = 3;
 
     private Guid _assinanteId;
+    private bool _individual;
     private ChatRascunho? _rascunho;
     private readonly List<EventoResumo> _eventos = [];
     private bool _segundaPropostaRecusada;
@@ -66,16 +67,21 @@ public class ChatFerramentas(
     /// <summary>Verdadeiro se o modelo tentou propor um segundo rascunho na mesma resposta (recusado).</summary>
     public bool SegundaPropostaRecusada => _segundaPropostaRecusada;
 
-    /// <summary>Fixa o assinante da requisição e devolve as ferramentas.</summary>
-    public IList<AITool> Montar(Guid assinanteId)
+    /// <summary>
+    /// Fixa o assinante da requisição e devolve as ferramentas. <paramref name="individual"/> (plano 30: conta de plano Individual, sem equipe
+    /// nem organizador, decidido pelo controller a partir do <c>ModulosAcesso</c>) tira <c>BuscarOrganizadores</c> e <c>BuscarMembros</c>,
+    /// recusa organizador e membros no <c>ProporEvento</c> e tira equipe, livres e conflitos do <c>ConsultarDia</c> e do <c>BuscarEventos</c>.
+    /// </summary>
+    public IList<AITool> Montar(Guid assinanteId, bool individual = false)
     {
         if (assinanteId == Guid.Empty) throw new InvalidOperationException("Assinante não informado.");
         _assinanteId = assinanteId;
+        _individual = individual;
         _rascunho = null;
         _eventos.Clear();
         _segundaPropostaRecusada = false;
 
-        return
+        IList<AITool> ferramentas =
         [
             AIFunctionFactory.Create(ListarTiposEventoAsync, "ListarTiposEvento",
                 "Lista os tipos de evento ativos do assinante (Id e Nome)."),
@@ -96,6 +102,12 @@ public class ChatFerramentas(
                 "Monta o rascunho de um evento para o usuário confirmar. Não grava nada. Confere tipo, organizador e membros do assinante e " +
                 "devolve os problemas, se houver. No máximo um rascunho por resposta.")
         ];
+
+        // Plano 30: sem equipe e sem organizador na conta Individual
+        if (individual)
+            ferramentas = [.. ferramentas.Where(t => t.Name is not ("BuscarOrganizadores" or "BuscarMembros"))];
+
+        return ferramentas;
     }
 
     private sealed record OpcaoSimples(Guid Id, string Nome);
@@ -171,9 +183,11 @@ public class ChatFerramentas(
         {
             sb.AppendLine();
             sb.Append("- ").Append(e.EVE_HORA?.ToString("HH:mm", CultureInfo.InvariantCulture) ?? "hora a confirmar")
-              .Append(" | ").Append(e.EVE_NOME).Append(" | ").Append(e.EVE_CIDADE).Append(" | ").Append(e.EVE_STATUS)
-              .Append(" | equipe: ").Append(e.Equipe.Count == 0 ? "ninguém" : string.Join(", ", e.Equipe.Select(m => m.MEM_NOME)));
+              .Append(" | ").Append(e.EVE_NOME).Append(" | ").Append(e.EVE_CIDADE).Append(" | ").Append(e.EVE_STATUS);
+            if (!_individual) sb.Append(" | equipe: ").Append(e.Equipe.Count == 0 ? "ninguém" : string.Join(", ", e.Equipe.Select(m => m.MEM_NOME)));
         }
+        if (_individual) return sb.ToString();
+
         sb.AppendLine();
         sb.Append("Livres: ").Append(d.Livres.Count == 0 ? "ninguém" : string.Join(", ", d.Livres.Select(m => $"{m.MEM_NOME} ({m.MEM_FUNCAO})")));
         sb.AppendLine();
@@ -227,7 +241,15 @@ public class ChatFerramentas(
 
         Guid? organizadorGuid = null;
         string? organizadorNome = null;
-        if (!string.IsNullOrWhiteSpace(organizadorId))
+        if (_individual)
+        {
+            // Plano 30: conta Individual não tem organizador nem equipe; o modelo é avisado e o rascunho segue sem eles
+            if (!string.IsNullOrWhiteSpace(organizadorId)) erros.Add("Organizador não está disponível no plano desta conta; envie o rascunho sem organizador");
+            if ((membros ?? []).Any(m => m is not null)) erros.Add("Equipe não está disponível no plano desta conta; envie o rascunho sem membros");
+            membros = null;
+            membrosNaoEncontrados = null;
+        }
+        else if (!string.IsNullOrWhiteSpace(organizadorId))
         {
             var org = Guid.TryParse(organizadorId, out var og)
                 ? await repOrganizador.SelectContext().AsNoTracking()
@@ -386,6 +408,9 @@ public class ChatFerramentas(
             filtro.Status = (StatusEvento)status.Value;
         }
 
+        // Plano 30: conta Individual não tem equipe; filtro por membro e a equipe na resposta são ignorados
+        if (_individual) { membroId = null; incluirEquipe = false; }
+
         // Membro (de outro assinante a consulta volta vazia: a escala é filtrada pelo assinante)
         if (!string.IsNullOrWhiteSpace(membroId))
         {
@@ -455,7 +480,7 @@ public class ChatFerramentas(
             sb.Append(" | ").Append(e.EVE_CIDADE);
             if (!string.IsNullOrWhiteSpace(e.EVE_LOCAL)) sb.Append(", ").Append(e.EVE_LOCAL);
             sb.Append(" | ").Append(e.EVE_STATUS);
-            if (!string.IsNullOrWhiteSpace(e.OrganizadorNome)) sb.Append(" | org: ").Append(e.OrganizadorNome);
+            if (!_individual && !string.IsNullOrWhiteSpace(e.OrganizadorNome)) sb.Append(" | org: ").Append(e.OrganizadorNome);
             if (e.PendenciasTotal > 0)
                 sb.Append(CultureInfo.InvariantCulture, $" | pendências {e.PendenciasTotal - e.PendenciasAbertas}/{e.PendenciasTotal}");
             if (incluirEquipe)

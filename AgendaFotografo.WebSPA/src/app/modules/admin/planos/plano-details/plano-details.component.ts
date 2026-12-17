@@ -63,6 +63,8 @@ export class PlanoDetailsComponent implements OnInit, OnDestroy {
     plano?: Plano;
     catalogo: ModuloCatalogoItem[] = [];
     sempreLiberados: string[] = [];
+    /** Plano 30: o que todo plano Individual tem (a lista "Sempre liberados" usa esta no Individual). */
+    sempreLiberadosIndividual: string[] = [];
     /** Módulos liberados (estado da tela; vai no body como Modulos). */
     modulos: number[] = [];
     vitrineAberta = false;
@@ -89,6 +91,31 @@ export class PlanoDetailsComponent implements OnInit, OnDestroy {
     /** Plano 26: o plano Gratuito (não é excluído nem inativado, valor sempre 0, módulos não se aplicam). */
     get ehGratuito(): boolean {
         return !!this.plano?.PlanoGratuito;
+    }
+
+    /** Plano 30: tipo escolhido agora no formulário (o Gratuito é sempre Individual). */
+    get tipoAtual(): number | null {
+        return this.ehGratuito ? TipoPlano.Individual : (Number(this.form?.getRawValue().PLA_TIPO) || null);
+    }
+
+    get tipoIndividual(): boolean {
+        return this.tipoAtual === TipoPlano.Individual;
+    }
+
+    /** Plano 30: "Sempre liberados" do tipo escolhido. */
+    get sempreLiberadosDoTipo(): string[] {
+        return this.tipoIndividual ? this.sempreLiberadosIndividual : this.sempreLiberados;
+    }
+
+    /** Plano 30: o plano do autocadastro tem o tipo travado em Organizador. */
+    get tipoTravadoOrganizador(): boolean {
+        return !!this.plano?.PadraoAutocadastro;
+    }
+
+    /** Plano 30: aviso fixo ao trocar o tipo de um plano que já tem assinantes (as contas mudam na hora). */
+    get avisoTrocaTipo(): boolean {
+        const original = this.plano?.PLA_TIPO;
+        return !this.ehNovo && (this.plano?.QtdAssinantes ?? 0) > 0 && !!original && !!this.tipoAtual && this.tipoAtual !== original;
     }
 
     get podeExcluir(): boolean {
@@ -118,17 +145,28 @@ export class PlanoDetailsComponent implements OnInit, OnDestroy {
             PLA_DESTAQUE: [false],
         });
 
+        // Plano 30: trocar o tipo para Individual desmarca os módulos só do Organizador.
+        this.form.get('PLA_TIPO')!.valueChanges.pipe(takeUntil(this._destroy$)).subscribe(tipo => {
+            if (Number(tipo) === TipoPlano.Individual) {
+                this.modulos = this.modulos.filter(m => !this.soOrganizador(m));
+            }
+        });
+
         // Reage a mudanças de rota (:id -> outro :id, ou :id -> novo) reaproveitando o componente.
         this._route.data.pipe(takeUntil(this._destroy$)).subscribe(data => {
             const d = data['data'];
             const catalogo = d?.catalogo as ModulosCatalogo | undefined;
             this.catalogo = catalogo?.Liberaveis ?? [];
             this.sempreLiberados = catalogo?.SempreLiberados ?? [];
+            this.sempreLiberadosIndividual = catalogo?.SempreLiberadosIndividual ?? [];
             this.montarTextos();
 
             const plano = d?.plano as Plano | null | undefined;
             this.plano = plano ?? undefined;
-            this.modulos = (plano?.Modulos ?? []).map(m => m.PLM_MODULO).sort((a, b) => a - b);
+            // Plano 30: linhas antigas de módulos só do Organizador num plano Individual (ou Gratuito) são ignoradas e nunca reenviadas.
+            const individualCarregado = !!plano?.PlanoGratuito || plano?.PLA_TIPO === TipoPlano.Individual;
+            this.modulos = (plano?.Modulos ?? []).map(m => m.PLM_MODULO)
+                .filter(m => !individualCarregado || !this.soOrganizador(m)).sort((a, b) => a - b);
             this.form.reset({
                 PLA_NOME: plano?.PLA_NOME ?? '',
                 PLA_VALOR: plano ? plano.PLA_VALOR : null,
@@ -153,6 +191,11 @@ export class PlanoDetailsComponent implements OnInit, OnDestroy {
 
     aoMudarModulos(lista: number[]): void {
         this.modulos = lista;
+    }
+
+    /** Plano 30: o módulo do catálogo é só do Organizador. */
+    private soOrganizador(modulo: number): boolean {
+        return this.catalogo.some(c => c.Modulo === modulo && c.SoOrganizador);
     }
 
     alternarVitrine(): void {
@@ -197,7 +240,8 @@ export class PlanoDetailsComponent implements OnInit, OnDestroy {
             PLA_ORDEM: Number(v.PLA_ORDEM ?? 0),
             PLA_DESTAQUE: !!v.PLA_DESTAQUE,
             // Gratuito (plano 27): os módulos marcados vão para o menu com cadeado; não há texto de vitrine (sempre null).
-            Modulos: this.modulos.map(m => ({
+            // Plano 30: Individual (inclusive Gratuito) nunca envia módulo só do Organizador.
+            Modulos: this.modulos.filter(m => !(this.tipoIndividual && this.soOrganizador(m))).map(m => ({
                 PLM_MODULO: m,
                 PLM_TEXTO_LANDING: this.ehGratuito ? null : ((this.controleTexto(m)?.value ?? '').trim() || null),
             })),
@@ -279,6 +323,10 @@ export class PlanoDetailsComponent implements OnInit, OnDestroy {
         const tipo = this.form.get('PLA_TIPO')!;
         if (plano?.PlanoGratuito) {
             tipo.setValue(TipoPlano.Individual, { emitEvent: false });
+            tipo.disable({ emitEvent: false });
+        } else if (plano?.PadraoAutocadastro) {
+            // Plano 30: o plano do autocadastro é sempre Organizador (a API recusa outro tipo).
+            tipo.setValue(TipoPlano.Organizador, { emitEvent: false });
             tipo.disable({ emitEvent: false });
         } else {
             tipo.enable({ emitEvent: false });
