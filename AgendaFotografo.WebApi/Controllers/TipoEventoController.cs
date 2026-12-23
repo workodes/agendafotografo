@@ -1,6 +1,7 @@
 using AgendaFotografo.Domain.Constants;
 using AgendaFotografo.Domain.Entities;
 using AgendaFotografo.Domain.Interfaces;
+using AgendaFotografo.WebApi.Attributes;
 using AgendaFotografo.WebApi.Helpers;
 using AgendaFotografo.WebApi.Models;
 using AgendaFotografo.WebApi.Models.Cadastros;
@@ -37,6 +38,7 @@ public class TipoEventoController(
     private IActionResult SemVinculo() => StatusCode(StatusCodes.Status403Forbidden, AssinanteEscopo.MensagemSemVinculo);
 
     /// <summary>Lista paginada. Ativo: "true" (padrão), "false" ou "todos"; outro valor = 400.</summary>
+    [SomenteOrganizador("Tipos de evento não estão disponíveis no seu plano.")]
     [HttpGet]
     public async Task<IActionResult> Listar(CancellationToken cancellationToken, int page = 1, int pageSize = 25,
         string? busca = null, string? ativo = "true")
@@ -95,6 +97,7 @@ public class TipoEventoController(
         }
     }
 
+    [SomenteOrganizador("Tipos de evento não estão disponíveis no seu plano.")]
     [HttpGet]
     public async Task<IActionResult> Obter(Guid id, CancellationToken cancellationToken)
     {
@@ -115,6 +118,7 @@ public class TipoEventoController(
         }
     }
 
+    [SomenteOrganizador("Tipos de evento não estão disponíveis no seu plano.")]
     [HttpPost]
     public async Task<IActionResult> Criar([FromBody] TipoEventoModel model, CancellationToken cancellationToken)
     {
@@ -158,6 +162,7 @@ public class TipoEventoController(
         }
     }
 
+    [SomenteOrganizador("Tipos de evento não estão disponíveis no seu plano.")]
     [HttpPut]
     public async Task<IActionResult> Atualizar([FromBody] TipoEventoModel model, CancellationToken cancellationToken)
     {
@@ -211,11 +216,13 @@ public class TipoEventoController(
     }
 
     /// <summary>Inativa o tipo de evento (TPE_ATIVO = false). Idempotente.</summary>
+    [SomenteOrganizador("Tipos de evento não estão disponíveis no seu plano.")]
     [HttpPost]
     public Task<IActionResult> Inativar(Guid id, CancellationToken cancellationToken)
         => AlterarSituacaoAsync(id, false, cancellationToken);
 
     /// <summary>Reativa o tipo de evento (TPE_ATIVO = true). Idempotente.</summary>
+    [SomenteOrganizador("Tipos de evento não estão disponíveis no seu plano.")]
     [HttpPost]
     public Task<IActionResult> Ativar(Guid id, CancellationToken cancellationToken)
         => AlterarSituacaoAsync(id, true, cancellationToken);

@@ -40,7 +40,7 @@
         <mat-error>{{ erro('EVP_PRAZO') }}</mat-error>
     </mat-form-field>
 
-    <custom-search-select formControlName="EVP_MEMBRO_ID" label="Responsável" emptyOptionLabel="Ninguém"
+    <custom-search-select *ngIf="!individual" formControlName="EVP_MEMBRO_ID" label="Responsável" emptyOptionLabel="Ninguém"
         [options]="membrosOpcoes" [dense]="true" [floatLabelAlways]="true"></custom-search-select>
 
     <mat-form-field appearance="fill" floatLabel="always" class="fuse-mat-rounded fuse-mat-dense w-full sm:col-span-2">

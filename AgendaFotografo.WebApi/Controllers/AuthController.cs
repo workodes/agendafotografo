@@ -118,11 +118,13 @@ public class AuthController(UserManager<Usuario> userManager, IConfiguration con
         // Plano 24: plano e módulos da conta (só Assinante; lidos do banco pelo ModulosAcesso, nunca vão ao token)
         string? planoNome = null;
         ModuloPlano[]? modulos = null;
+        TipoPlano? planoTipo = null;
         if (role == RoleNames.Assinante)
         {
             var acessoModulos = await _modulosAcesso.ObterParaUsuarioAsync(usuario.Id, role, cancellationToken);
             planoNome = acessoModulos.PlanoNome;
             modulos = [.. acessoModulos.Modulos.OrderBy(m => m)];
+            planoTipo = acessoModulos.Tipo;
         }
 
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(Setup.ObterJwtKey(_configuration)));
@@ -143,6 +145,7 @@ public class AuthController(UserManager<Usuario> userManager, IConfiguration con
             AssinanteNome = assinanteNome,
             PlanoNome = planoNome,
             Modulos = modulos,
+            PlanoTipo = planoTipo,
             TemSenha = await _userManager.HasPasswordAsync(usuario)
         };
     }
@@ -338,7 +341,8 @@ public class AuthController(UserManager<Usuario> userManager, IConfiguration con
             return Ok(new ModulosUsuarioResponse
             {
                 PlanoNome = acesso.PlanoNome,
-                Modulos = [.. acesso.Modulos.OrderBy(m => m)]
+                Modulos = [.. acesso.Modulos.OrderBy(m => m)],
+                PlanoTipo = acesso.Tipo
             });
         }
         catch (Exception ex)

@@ -185,8 +185,6 @@ export const environment = {
         resumo: `${baseUrl}/Dashboard/Resumo`,
         financeiro: `${baseUrl}/Dashboard/Financeiro`,
     },
-<<<<<<< Updated upstream
-=======
     // Uso das contas (plano 29; só o Admin): cartões e gráfico semanal, lista paginada e ficha com a linha do tempo.
     Atividade: {
         resumo: `${baseUrl}/Atividade/Resumo`,
@@ -197,7 +195,6 @@ export const environment = {
     Asaas: {
         status: `${baseUrl}/Asaas/Status`,
     },
->>>>>>> Stashed changes
     // Financeiro do coordenador (plano 22; só o Assinante).
     Lancamento: {
         listar: `${baseUrl}/Lancamento/Listar`,

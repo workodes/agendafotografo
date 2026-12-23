@@ -79,7 +79,7 @@ public class Seed(RoleManager<IdentityRole> roleManager, UserManager<Usuario> us
 
     /// <summary>
     /// Idempotente (planos 24 e 26): cria, pelo Id fixo e só se não existirem, os planos "Gratuito" (ordem 1, sem módulos), "Fotógrafo pago"
-    /// (ordem 2, só Visão da semana) e "Organizador completo" (ordem 3, todos os módulos do enum: 1, 2, 4, 5, 6 e 7; o 3 é reservado; destaque),
+    /// (ordem 2, sem módulos: plano 30, a Visão da semana é só do plano Organizador) e "Organizador completo" (ordem 3, todos os módulos do enum: 1, 2, 4, 5, 6 e 7; o 3 é reservado; destaque),
     /// todos com R$ 0,00 (decisão D8 do plano 26: o Admin ajusta os valores pela tela antes de publicar), Mensal, ativos e na vitrine. Plano
     /// que já existe não é renomeado, reordenado nem tem os módulos alterados (o Admin manda; módulo novo não é ligado sozinho). Depois:
     /// toda conta com plano (ASS_TIPO = 1) sem plano recebe o "Organizador completo"; toda conta Gratuito (ASS_TIPO = 2) fora do plano
@@ -100,7 +100,7 @@ public class Seed(RoleManager<IdentityRole> roleManager, UserManager<Usuario> us
         }
         if (!existentes.Contains(PlanosPadrao.FotografoId))
         {
-            AdicionarPlano(PlanosPadrao.FotografoId, PlanosPadrao.FotografoNome, TipoPlano.Individual, 2, false, [ModuloPlano.VisaoSemana]);
+            AdicionarPlano(PlanosPadrao.FotografoId, PlanosPadrao.FotografoNome, TipoPlano.Individual, 2, false, []);
             planosCriados++;
         }
         if (!existentes.Contains(PlanosPadrao.CoordenadorCompletoId))

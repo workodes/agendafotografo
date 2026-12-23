@@ -40,8 +40,6 @@ export class MenuData {
                 icon: 'heroicons_outline:rectangle-stack',
                 link: `/${ROLE_NAMES.Admin.toLowerCase()}/planos`,
             },
-<<<<<<< Updated upstream
-=======
             // Plano 29: uso das contas (só leitura).
             {
                 id: 'uso',
@@ -58,7 +56,6 @@ export class MenuData {
                 icon: 'heroicons_outline:credit-card',
                 link: `/${ROLE_NAMES.Admin.toLowerCase()}/pagamentos`,
             },
->>>>>>> Stashed changes
         ]),
         // Fotógrafo (plano 20): só a Agenda (o início redireciona para ela, então não há item "Início").
         [ROLE_NAMES.Fotografo]: [
@@ -135,6 +132,8 @@ export class MenuData {
                 title: 'Cadastros',
                 type: 'collapsable',
                 icon: 'heroicons_outline:folder-open',
+                // Plano 30: o plano Individual não tem cadastros de equipe (o Checklist padrão abre pelo botão da tela Pendências).
+                meta: { somenteOrganizador: true },
                 children: [
                     {
                         id: 'cadastros.equipe',
@@ -165,13 +164,6 @@ export class MenuData {
                         icon: 'heroicons_outline:user-group',
                         link: `/${ROLE_NAMES.Assinante.toLowerCase()}/grupos`,
                         meta: { modulo: ModuloPlano.Candidaturas },
-                    },
-                    {
-                        id: 'cadastros.checklist-padrao',
-                        title: 'Checklist padrão',
-                        type: 'basic',
-                        icon: 'heroicons_outline:clipboard-document-list',
-                        link: `/${ROLE_NAMES.Assinante.toLowerCase()}/checklist-padrao`,
                     },
                 ],
             },

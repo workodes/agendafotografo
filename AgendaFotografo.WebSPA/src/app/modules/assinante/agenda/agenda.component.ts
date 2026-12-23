@@ -105,6 +105,8 @@ export class AgendaComponent implements OnInit, OnDestroy {
     private _planoModulo = inject(PlanoModuloService);
     get linkLiberado(): boolean { return this._planoModulo.Liberado(ModuloPlano.LinkPublico); }
     get visaoLiberada(): boolean { return this._planoModulo.Liberado(ModuloPlano.VisaoSemana); }
+    /** Plano 30: conta Individual (sem equipe): sem filtro Membro, sem linha/coluna de equipe e `?membroId=` ignorado. */
+    get individual(): boolean { return this._planoModulo.Individual(); }
 
     // ---- Estado vindo da query string ----
     mes = mesAtual();
@@ -200,6 +202,13 @@ export class AgendaComponent implements OnInit, OnDestroy {
     // Status, tipo e membro não existem nos eventos de outras equipes: com qualquer um ativo só os próprios aparecem.
     get filtraSoProprios(): boolean {
         return this.status !== null || !!this.tipoEventoId || !!this.membroId;
+    }
+
+    /** Texto do aviso de filtros que só valem para os eventos próprios. */
+    get textoFiltrosSoProprios(): string {
+        return this.individual
+            ? 'Os filtros de status e tipo mostram só os seus eventos.'
+            : 'Os filtros de status, tipo e membro mostram só os seus eventos.';
     }
 
     get itensDoDiaSelecionado(): ItemAgenda[] {
@@ -457,7 +466,7 @@ export class AgendaComponent implements OnInit, OnDestroy {
         const status = Number(q.get('status'));
         this.status = Number.isInteger(status) && status >= 1 && status <= 4 ? status : null;
         this.tipoEventoId = GUID.test(q.get('tipoEventoId') ?? '') ? q.get('tipoEventoId') : null;
-        this.membroId = GUID.test(q.get('membroId') ?? '') ? q.get('membroId') : null;
+        this.membroId = !this.individual && GUID.test(q.get('membroId') ?? '') ? q.get('membroId') : null;
         this.cidade = (q.get('cidade') ?? '').trim() || null;
 
         // Dia: o da query, se pertencer ao mês; senão hoje (quando estiver no mês) ou nenhum.

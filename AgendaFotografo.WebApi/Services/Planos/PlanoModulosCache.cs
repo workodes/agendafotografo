@@ -3,8 +3,11 @@ using Microsoft.Extensions.Caching.Memory;
 
 namespace AgendaFotografo.WebApi.Services.Planos;
 
-/// <summary>Nome e módulos liberados de um plano, como estão no banco.</summary>
-public sealed record PlanoModulosInfo(string Nome, IReadOnlySet<ModuloPlano> Modulos);
+/// <summary>
+/// Nome, tipo e módulos liberados de um plano, como estão no banco (plano 30: o tipo entra na mesma carga; <c>PLA_TIPO = 0</c>, linha
+/// anterior à migration <c>PlanoTipo</c>, vale Organizador).
+/// </summary>
+public sealed record PlanoModulosInfo(string Nome, IReadOnlySet<ModuloPlano> Modulos, TipoPlano Tipo = TipoPlano.Organizador);
 
 /// <summary>
 /// Cache em memória (30 s, como o <c>SessaoUsuarioCache</c>) do nome e dos módulos de cada plano (chave = plano; plano 24). Quem muda os

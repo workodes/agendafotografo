@@ -70,6 +70,8 @@ export class PlanoIndexComponent implements OnInit, AfterViewInit, OnDestroy {
     readonly formatarMoeda = formatarMoeda;
     /** Total de módulos liberáveis do catálogo (o "M" de "N de M"). */
     totalModulos = 0;
+    /** Plano 30: módulos liberáveis para plano Individual (sem os só do Organizador). */
+    totalModulosIndividual = 0;
     page = 0;
     pageSize = 25;
     totalCount = 0;
@@ -97,7 +99,9 @@ export class PlanoIndexComponent implements OnInit, AfterViewInit, OnDestroy {
         this._title.setTitle('Planos');
         const dados = this._route.snapshot.data['data'];
         const inicial = dados?.lista as PaginatedResponse<PlanoListItem> | undefined;
-        this.totalModulos = (dados?.catalogo as ModulosCatalogo | undefined)?.Liberaveis?.length ?? 0;
+        const liberaveis = (dados?.catalogo as ModulosCatalogo | undefined)?.Liberaveis ?? [];
+        this.totalModulos = liberaveis.length;
+        this.totalModulosIndividual = liberaveis.filter(m => !m.SoOrganizador).length;
         if (inicial) {
             this.aplicar(inicial);
         }

@@ -1,5 +1,6 @@
 import { CommonModule } from '@angular/common';
-import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output, inject } from '@angular/core';
+import { PlanoModuloService } from 'app/core/services/plano-modulo.service';
 import { EventoPendenciaItem } from 'app/models/DTOs/responses/EventoPendenciaItem';
 import { PRIORIDADE_PENDENCIA_COR, PRIORIDADE_PENDENCIA_ROTULO } from 'app/models/enums/PrioridadePendencia';
 import { StatusPendencia } from 'app/models/enums/StatusPendencia';
@@ -42,13 +43,17 @@ import { PendenciaStatusChipComponent } from '../pendencia-status-chip/pendencia
                 <div class="flex flex-wrap items-center gap-2">
                     <span class="leading-none rounded-full px-2.5 py-1 text-xs font-semibold" [ngClass]="prioridadeCor[item.EVP_PRIORIDADE]">{{ prioridadeRotulo[item.EVP_PRIORIDADE] }}</span>
                     <app-pendencia-status-chip [item]="item" (alterado)="alterado.emit($event)"></app-pendencia-status-chip>
-                    <span *ngIf="item.EVP_MEMBRO_ID" class="text-xs text-secondary break-words min-w-0">{{ item.MEM_NOME }}<span *ngIf="item.MEM_ATIVO === false"> (inativo)</span></span>
+                    <span *ngIf="item.EVP_MEMBRO_ID && !individual" class="text-xs text-secondary break-words min-w-0">{{ item.MEM_NOME }}<span *ngIf="item.MEM_ATIVO === false"> (inativo)</span></span>
                 </div>
             </div>
         </div>
     `,
 })
 export class PendenciaLinhaComponent {
+    private _planoModulo = inject(PlanoModuloService);
+    /** Plano 30: conta Individual não mostra responsável (sem equipe). */
+    get individual(): boolean { return this._planoModulo.Individual(); }
+
     @Input({ required: true }) item!: EventoPendenciaItem;
     @Input() selecionada = false;
     @Output() abrir = new EventEmitter<EventoPendenciaItem>();

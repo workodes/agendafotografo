@@ -7,8 +7,12 @@ using Microsoft.EntityFrameworkCore;
 
 namespace AgendaFotografo.WebApi.Services.Planos;
 
-/// <summary>Plano e módulos liberados de uma conta. <c>AssinanteId</c> só para log (nunca vai ao JSON).</summary>
-public sealed record ModulosUsuario(Guid? AssinanteId, string? PlanoNome, IReadOnlySet<ModuloPlano> Modulos)
+/// <summary>
+/// Plano e módulos liberados de uma conta. <c>AssinanteId</c> só para log (nunca vai ao JSON). <c>Tipo</c> (plano 30) é o tipo do plano da
+/// conta; sem plano ou <c>PLA_TIPO = 0</c> vale Organizador. Os <c>Modulos</c> de um plano Individual nunca trazem os de
+/// <see cref="ModulosCatalogo.SoOrganizador"/>.
+/// </summary>
+public sealed record ModulosUsuario(Guid? AssinanteId, string? PlanoNome, IReadOnlySet<ModuloPlano> Modulos, TipoPlano Tipo = TipoPlano.Organizador)
 {
     public static readonly ModulosUsuario Vazio = new(null, null, new HashSet<ModuloPlano>());
 }
@@ -17,6 +21,7 @@ public sealed record ModulosUsuario(Guid? AssinanteId, string? PlanoNome, IReadO
 /// Ponto ÚNICO que decide os módulos liberados (plano 24). Tudo vem do banco: <c>Usuario -&gt; Assinante.ASS_PLANO_ID</c> (pelo
 /// <see cref="SessaoUsuarioCache"/>, o mesmo da revalidação do JWT) e <c>PLANOMODULOS</c> (pelo <see cref="PlanoModulosCache"/>), os dois com
 /// 30 s e invalidados por <c>Assinante/AlterarPlano</c>, <c>Plano/Atualizar</c> e <c>Plano/Excluir</c>. Nunca de claim, body ou query.
+/// Plano 30: plano do tipo Individual nunca tem os módulos de <see cref="ModulosCatalogo.SoOrganizador"/>, em nenhum método.
 /// Fora da role Assinante = conjunto vazio (o Admin e o Gratuito não passam pelo filtro de módulos). Assinante sem plano = só a base.
 /// </summary>
 public class ModulosAcesso(ICurrentUser currentUser, EfDbContext db, SessaoUsuarioCache sessaoCache, PlanoModulosCache planoModulosCache)
@@ -64,10 +69,31 @@ public class ModulosAcesso(ICurrentUser currentUser, EfDbContext db, SessaoUsuar
     /// Tudo do banco, sem cache; mesma regra de <see cref="LiberadoParaAssinanteAsync"/>.
     /// </summary>
     public IQueryable<Guid> AssinantesComModulo(ModuloPlano modulo)
-        => _db.Assinantes.AsNoTracking()
+    {
+        var consulta = _db.Assinantes.AsNoTracking()
             .Where(a => a.ASS_TIPO == TipoAssinante.Coordenador && a.ASS_PLANO_ID != null
-                        && _db.PlanoModulos.Any(m => m.PLM_PLANO_ID == a.ASS_PLANO_ID && m.PLM_MODULO == modulo))
-            .Select(a => a.Id);
+                        && _db.PlanoModulos.Any(m => m.PLM_PLANO_ID == a.ASS_PLANO_ID && m.PLM_MODULO == modulo));
+
+        // Plano 30: módulo só de Organizador exige plano que não seja Individual (PLA_TIPO = 0 vale Organizador)
+        if (ModulosCatalogo.SoOrganizador.Contains(modulo))
+            consulta = consulta.Where(a => _db.Planos.Any(p => p.Id == a.ASS_PLANO_ID && p.PLA_TIPO != TipoPlano.Individual));
+
+        return consulta.Select(a => a.Id);
+    }
+
+    /// <summary>
+    /// Tipo do plano da conta informada (plano 30), do banco. Sem plano, conta inexistente ou plano sem tipo (<c>PLA_TIPO = 0</c>) = Organizador.
+    /// Usado por quem precisa decidir por tipo sem usuário logado (ex.: avisos e Assistente, etapa 2).
+    /// </summary>
+    public async Task<TipoPlano> TipoDoPlanoParaAssinanteAsync(Guid assinanteId, CancellationToken cancellationToken)
+    {
+        var planoId = await _db.Assinantes.AsNoTracking().Where(a => a.Id == assinanteId)
+            .Select(a => a.ASS_PLANO_ID).FirstOrDefaultAsync(cancellationToken);
+        if (planoId is null) return TipoPlano.Organizador;
+
+        var info = await ObterInfoDoPlanoAsync(planoId.Value, cancellationToken);
+        return info?.Tipo ?? TipoPlano.Organizador;
+    }
 
     /// <summary>
     /// Módulos marcados no plano Gratuito, para o menu com cadeado do SPA (plano 27). Só responde para a role <c>Fotografo</c> cuja conta está
@@ -85,24 +111,31 @@ public class ModulosAcesso(ICurrentUser currentUser, EfDbContext db, SessaoUsuar
         return await DoPlanoAsync(sessao.AssinanteId, sessao.PlanoId, cancellationToken);
     }
 
+    private async Task<PlanoModulosInfo?> ObterInfoDoPlanoAsync(Guid planoId, CancellationToken cancellationToken)
+        => await _planoModulosCache.ObterAsync(planoId, async () =>
+        {
+            var plano = await _db.Planos.AsNoTracking().Where(p => p.Id == planoId).Select(p => new { p.PLA_NOME, p.PLA_TIPO })
+                .FirstOrDefaultAsync(cancellationToken);
+            if (plano is null) return null;
+
+            var modulos = await _db.PlanoModulos.AsNoTracking().Where(m => m.PLM_PLANO_ID == planoId)
+                .Select(m => m.PLM_MODULO).ToListAsync(cancellationToken);
+            // Só valores do enum (um número antigo que saiu do código não libera nada); PLA_TIPO = 0 (sem tipo) vale Organizador
+            var tipo = plano.PLA_TIPO == TipoPlano.Individual ? TipoPlano.Individual : TipoPlano.Organizador;
+            return new PlanoModulosInfo(plano.PLA_NOME, modulos.Where(Enum.IsDefined).ToHashSet(), tipo);
+        });
+
     private async Task<ModulosUsuario> DoPlanoAsync(Guid? assinanteId, Guid? planoId, CancellationToken cancellationToken)
     {
         if (planoId is null) return ModulosUsuario.Vazio with { AssinanteId = assinanteId };
 
-        var info = await _planoModulosCache.ObterAsync(planoId.Value, async () =>
-        {
-            var nome = await _db.Planos.AsNoTracking().Where(p => p.Id == planoId).Select(p => p.PLA_NOME)
-                .FirstOrDefaultAsync(cancellationToken);
-            if (nome is null) return null;
+        var info = await ObterInfoDoPlanoAsync(planoId.Value, cancellationToken);
+        if (info is null) return ModulosUsuario.Vazio with { AssinanteId = assinanteId };
 
-            var modulos = await _db.PlanoModulos.AsNoTracking().Where(m => m.PLM_PLANO_ID == planoId)
-                .Select(m => m.PLM_MODULO).ToListAsync(cancellationToken);
-            // Só valores do enum (um número antigo que saiu do código não libera nada)
-            return new PlanoModulosInfo(nome, modulos.Where(Enum.IsDefined).ToHashSet());
-        });
-
-        return info is null
-            ? ModulosUsuario.Vazio with { AssinanteId = assinanteId }
-            : new ModulosUsuario(assinanteId, info.Nome, info.Modulos);
+        // Plano 30: o Individual nunca tem os módulos só de Organizador, mesmo com linha em PLANOMODULOS
+        IReadOnlySet<ModuloPlano> modulos = info.Tipo == TipoPlano.Individual
+            ? info.Modulos.Where(m => !ModulosCatalogo.SoOrganizador.Contains(m)).ToHashSet()
+            : info.Modulos;
+        return new ModulosUsuario(assinanteId, info.Nome, modulos, info.Tipo);
     }
 }

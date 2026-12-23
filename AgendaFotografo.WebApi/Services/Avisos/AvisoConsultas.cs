@@ -57,9 +57,12 @@ public class AvisoConsultas(
     {
         var avisos = new List<AvisoItem>();
 
+        // Plano 30: conta Individual não tem equipe, então sem "Sem equipe" e sem conflito de escala (tipo do banco, ponto único)
+        var individual = await _modulosAcesso.TipoDoPlanoParaAssinanteAsync(assinanteId, cancellationToken) == TipoPlano.Individual;
+
         await AdicionarPendenciasAsync(avisos, assinanteId, hoje, cancellationToken);
-        await AdicionarEventosProximosAsync(avisos, assinanteId, hoje, cancellationToken);
-        await AdicionarConflitosAsync(avisos, assinanteId, hoje, cancellationToken);
+        await AdicionarEventosProximosAsync(avisos, assinanteId, hoje, individual, cancellationToken);
+        if (!individual) await AdicionarConflitosAsync(avisos, assinanteId, hoje, cancellationToken);
         await AdicionarPassadosSemBaixaAsync(avisos, assinanteId, hoje, cancellationToken);
         await AdicionarCandidaturasAsync(avisos, assinanteId, hoje, cancellationToken);
 
@@ -109,7 +112,7 @@ public class AvisoConsultas(
 
     // ===== Eventos próximos com problema =====
 
-    private async Task AdicionarEventosProximosAsync(List<AvisoItem> avisos, Guid assinanteId, DateOnly hoje, CancellationToken cancellationToken)
+    private async Task AdicionarEventosProximosAsync(List<AvisoItem> avisos, Guid assinanteId, DateOnly hoje, bool individual, CancellationToken cancellationToken)
     {
         var ate = hoje.AddDays(DiasAFrente);
 
@@ -160,7 +163,7 @@ public class AvisoConsultas(
                 problemas.Add("Ainda não confirmado");
             else if (e.EVE_STATUS == StatusEvento.Confirmado)
             {
-                if (!comEquipe.Contains(e.Id)) problemas.Add("Sem equipe");
+                if (!individual && !comEquipe.Contains(e.Id)) problemas.Add("Sem equipe");
 
                 var semRota = string.IsNullOrWhiteSpace(e.EVE_ROTA_LINK_MAPS) && string.IsNullOrWhiteSpace(e.EVE_ROTA_LINK_STRAVA) &&
                               !comArquivoRota.Contains(e.Id);

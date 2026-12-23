@@ -11,6 +11,11 @@
                 <!-- Abaixo de sm o cabeçalho empilha (título, busca, botões) -->
                 <app-pagina-cabecalho titulo="Checklist padrão" [contador]="totalCount" subtitulo="Pendências que todo evento novo ganha. Vale para eventos criados daqui para frente.">
                     <div class="flex flex-col sm:flex-row sm:items-center gap-2 w-full sm:w-auto">
+                        <!-- Plano 30: o Checklist padrão abre pela tela Pendências -->
+                        <a mat-button routerLink="/assinante/pendencias" class="self-start sm:self-auto">
+                            <mat-icon svgIcon="heroicons_outline:arrow-left"></mat-icon>
+                            <span class="ml-2">Voltar para Pendências</span>
+                        </a>
                         <mat-form-field class="fuse-mat-dense fuse-mat-rounded sm:min-w-64 w-full sm:w-auto" subscriptSizing="dynamic">
                             <mat-icon class="icon-size-5" svgIcon="heroicons_outline:magnifying-glass" matPrefix></mat-icon>
                             <input matInput [formControl]="busca" autocomplete="off" placeholder="Título da pendência">

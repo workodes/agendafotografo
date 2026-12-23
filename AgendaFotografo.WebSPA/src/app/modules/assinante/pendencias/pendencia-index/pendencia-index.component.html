@@ -42,7 +42,12 @@
 <div class="absolute inset-0 flex flex-col min-w-0 overflow-hidden bg-white" appFecharComEsc (esc)="aoEsc()">
     <!-- Cabeçalho: título com contador, Lista | Quadro e filtros -->
     <app-pagina-cabecalho titulo="Pendências" [contador]="visao === 'lista' && !erroCarga ? totalCount : null">
-        <div class="flex items-center gap-2 shrink-0">
+        <div class="flex flex-wrap items-center gap-2 shrink-0">
+            <!-- Plano 30: o Checklist padrão saiu do menu Cadastros e abre por aqui (todos os planos) -->
+            <a mat-stroked-button class="fuse-mat-dense" routerLink="/assinante/checklist-padrao">
+                <mat-icon class="icon-size-5" svgIcon="heroicons_outline:clipboard-document-list"></mat-icon>
+                <span class="ml-2">Checklist padrão</span>
+            </a>
             <mat-button-toggle-group class="fuse-mat-dense" [value]="visao" (change)="mudarVisao($event.value)" aria-label="Visão" hideSingleSelectionIndicator>
                 <mat-button-toggle value="lista" aria-label="Lista" title="Lista">
                     <mat-icon class="icon-size-5" svgIcon="heroicons_outline:list-bullet"></mat-icon>
@@ -129,7 +134,7 @@
                                     <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
                                         <ng-container *ngTemplateOutlet="prazoSelo; context: { $implicit: p }"></ng-container>
                                         <span class="leading-none rounded-full px-2.5 py-1 text-xs font-semibold" [ngClass]="prioridadeCor[p.EVP_PRIORIDADE]">{{ prioridadeRotulo[p.EVP_PRIORIDADE] }}</span>
-                                        <span *ngIf="p.EVP_MEMBRO_ID" class="text-secondary break-words">{{ p.MEM_NOME }}<span *ngIf="p.MEM_ATIVO === false"> (inativo)</span></span>
+                                        <span *ngIf="p.EVP_MEMBRO_ID && !individual" class="text-secondary break-words">{{ p.MEM_NOME }}<span *ngIf="p.MEM_ATIVO === false"> (inativo)</span></span>
                                     </div>
                                 </div>
                             </div>
@@ -144,7 +149,7 @@
                                         <th class="w-36 px-3 py-2">Prazo</th>
                                         <th class="px-3 py-2">Pendência</th>
                                         <th class="px-3 py-2">Evento</th>
-                                        <th class="w-40 px-3 py-2">Responsável</th>
+                                        <th *ngIf="!individual" class="w-40 px-3 py-2">Responsável</th>
                                         <th class="w-28 px-3 py-2">Prioridade</th>
                                         <th class="w-40 px-3 py-2">Status</th>
                                     </tr>
@@ -166,7 +171,7 @@
                                             </div>
                                             <div class="truncate text-xs text-secondary">{{ formatarDataComDiaSemana(p.EVE_DATA) }}</div>
                                         </td>
-                                        <td class="px-3 py-2">
+                                        <td *ngIf="!individual" class="px-3 py-2">
                                             <div class="truncate" [class.text-secondary]="!p.EVP_MEMBRO_ID"
                                                 [attr.title]="p.EVP_MEMBRO_ID ? p.MEM_NOME + (p.MEM_ATIVO === false ? ' (inativo)' : '') : ''">
                                                 <ng-container *ngIf="p.EVP_MEMBRO_ID; else semResponsavel">{{ p.MEM_NOME }}<span *ngIf="p.MEM_ATIVO === false" class="text-secondary"> (inativo)</span></ng-container>
@@ -200,7 +205,7 @@
             </mat-select>
         </mat-form-field>
 
-        <custom-search-select [formControl]="fMembro" label="Responsável" emptyOptionLabel="Todos"
+        <custom-search-select *ngIf="!individual" [formControl]="fMembro" label="Responsável" emptyOptionLabel="Todos"
             [options]="membrosOpcoes" [dense]="true" [floatLabelAlways]="true"></custom-search-select>
     </app-filtro-painel>
 </div>

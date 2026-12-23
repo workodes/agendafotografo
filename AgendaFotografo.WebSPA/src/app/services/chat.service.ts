@@ -7,6 +7,7 @@ import { ChatRascunho } from 'app/models/DTOs/responses/ChatRascunho';
 import { ChatStatus } from 'app/models/DTOs/responses/ChatStatus';
 import { Opcao } from 'app/models/DTOs/responses/Opcao';
 import { ChatMensagem } from 'app/models/entities/ChatMensagem';
+import { PlanoModuloService } from 'app/core/services/plano-modulo.service';
 import { PapelChat } from 'app/models/enums/PapelChat';
 import { OrganizadorService } from 'app/services/organizador.service';
 import { TipoEventoService } from 'app/services/tipo-evento.service';
@@ -46,6 +47,7 @@ export class ChatService {
         private _httpClient: HttpClient,
         private _tipoEventoService: TipoEventoService,
         private _organizadorService: OrganizadorService,
+        private _planoModulo: PlanoModuloService,
     ) { }
 
     get mensagens(): ChatMensagem[] {
@@ -93,12 +95,12 @@ export class ChatService {
         return this._httpClient.post<ChatEnviarResponse>(environment.Chat.enviar, corpo, { headers: this._headers });
     }
 
-    /** Tipos e organizadores ativos (combos do card), consultados uma vez por conversa. */
+    /** Tipos e organizadores ativos (combos do card), consultados uma vez por conversa. Plano 30: no Individual não chama Organizador/Opcoes (403). */
     Opcoes(): Observable<ChatOpcoes> {
         if (!this._opcoes$) {
             this._opcoes$ = forkJoin({
                 tipos: this._tipoEventoService.Opcoes(true),
-                organizadores: this._organizadorService.Opcoes(true),
+                organizadores: this._planoModulo.Individual() ? of([] as Opcao[]) : this._organizadorService.Opcoes(true),
             }).pipe(
                 map(r => r as ChatOpcoes),
                 catchError(erro => {

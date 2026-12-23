@@ -81,7 +81,7 @@
             <mat-error>Link inválido. Use um endereço http ou https.</mat-error>
         </mat-form-field>
 
-        <mat-form-field appearance="fill" floatLabel="always" class="fuse-mat-rounded fuse-mat-dense w-full sm:col-span-2">
+        <mat-form-field *ngIf="!individual" appearance="fill" floatLabel="always" class="fuse-mat-rounded fuse-mat-dense w-full sm:col-span-2">
             <mat-label>Organizador (opcional)</mat-label>
             <mat-select formControlName="organizadorId">
                 <mat-option [value]="null">Nenhum</mat-option>

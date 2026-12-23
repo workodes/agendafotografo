@@ -13,6 +13,7 @@ using AgendaFotografo.WebApi.Services.CurrentUser;
 using AgendaFotografo.WebApi.Services.Eventos;
 using AgendaFotografo.WebApi.Services.LinkPublico;
 using AgendaFotografo.WebApi.Services.Pendencias;
+using AgendaFotografo.WebApi.Services.Planos;
 using AgendaFotografo.WebApi.Validators.Evento;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -45,8 +46,10 @@ public class EventoController(
     IArquivoStorage arquivoStorage,
     IUnitOfWork unitOfWork,
     AssinanteEscopo assinanteEscopo,
+    ModulosAcesso modulosAcesso,
     ILogger<EventoController> logger) : AgendaFotografoController
 {
+    private readonly ModulosAcesso _modulosAcesso = modulosAcesso;
     private readonly IArquivoStorage _arquivoStorage = arquivoStorage;
     private readonly IBaseRepository<Membro> _repMembro = repMembro;
     private readonly EscalaConsultas _escalaConsultas = escalaConsultas;
@@ -460,6 +463,7 @@ public class EventoController(
     // ===== Escala (tabela filha EVENTOXMEMBRO) =====
 
     /// <summary>Escala do evento, por nome do membro. Cada membro traz OutrosEventos (não cancelados da mesma data e hora).</summary>
+    [SomenteOrganizador("Escala não está disponível no seu plano.")]
     [HttpGet]
     public async Task<IActionResult> Membros(Guid id, CancellationToken cancellationToken)
     {
@@ -480,6 +484,7 @@ public class EventoController(
     }
 
     /// <summary>Membros ativos ainda fora da escala do evento, cada um com OutrosEventos (alerta na hora de escalar).</summary>
+    [SomenteOrganizador("Escala não está disponível no seu plano.")]
     [HttpGet]
     public async Task<IActionResult> OpcoesEscala(Guid id, CancellationToken cancellationToken)
     {
@@ -503,6 +508,7 @@ public class EventoController(
     /// Escala um membro ativo no evento (qualquer status, inclusive Realizado e Cancelado). O conflito de data NUNCA bloqueia:
     /// o item devolvido traz OutrosEventos para o alerta.
     /// </summary>
+    [SomenteOrganizador("Escala não está disponível no seu plano.")]
     [HttpPost]
     public async Task<IActionResult> AdicionarMembro([FromBody] EventoMembroModel model, CancellationToken cancellationToken)
     {
@@ -554,6 +560,7 @@ public class EventoController(
     }
 
     /// <summary>Muda só a posição do membro na escala (id = Id da linha da escala). Vazio limpa a posição.</summary>
+    [SomenteOrganizador("Escala não está disponível no seu plano.")]
     [HttpPut]
     public async Task<IActionResult> AtualizarMembro(Guid id, [FromBody] EventoMembroPosicaoModel model, CancellationToken cancellationToken)
     {
@@ -598,6 +605,7 @@ public class EventoController(
     }
 
     /// <summary>Tira o membro da escala (id = Id da linha da escala).</summary>
+    [SomenteOrganizador("Escala não está disponível no seu plano.")]
     [HttpDelete]
     public async Task<IActionResult> RemoverMembro(Guid id, CancellationToken cancellationToken)
     {
@@ -877,6 +885,11 @@ public class EventoController(
         if (tipo is null) throw new Exception("Tipo de evento não encontrado.");
         if (!tipo.TPE_ATIVO && gravado?.EVE_TIPO_EVENTO_ID != model.EVE_TIPO_EVENTO_ID)
             throw new Exception("Tipo de evento inativo.");
+
+        // Plano 30: conta Individual não tem organizador; só passa o valor que já está gravado (no Criar, nulo)
+        if (model.EVE_ORGANIZADOR_ID != gravado?.EVE_ORGANIZADOR_ID
+            && (await _modulosAcesso.ObterAsync(cancellationToken)).Tipo == TipoPlano.Individual)
+            throw new Exception("Organizador não está disponível no seu plano.");
 
         if (model.EVE_ORGANIZADOR_ID is null) return;
 
@@ -1522,6 +1535,10 @@ public class EventoController(
     /// <summary>Responsável: membro do assinante e ativo, a menos que já seja o valor gravado na pendência.</summary>
     private async Task GarantirResponsavelAsync(Guid assinanteId, Guid? membroId, Guid? gravado, CancellationToken cancellationToken)
     {
+        // Plano 30: conta Individual não tem equipe; só passa o responsável que já está gravado (na criação, nenhum)
+        if (membroId != gravado && (await _modulosAcesso.ObterAsync(cancellationToken)).Tipo == TipoPlano.Individual)
+            throw new Exception("Responsável não está disponível no seu plano.");
+
         if (membroId is null) return;
 
         var membro = await _repMembro.SelectContext().AsNoTracking()

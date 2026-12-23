@@ -17,6 +17,8 @@ export interface AuthModel {
     PlanoNome?: string | null;
     /** Plano 24: módulos liberados (ModuloPlano). null para Admin e Fotografo; [] = Assinante só com a base. */
     Modulos?: number[] | null;
+    /** Plano 30: tipo do plano (TipoPlano: 1 Individual, 2 Organizador). null para Admin, Fotografo e login pendente. */
+    PlanoTipo?: number | null;
     /** Cadastro manual/login com e-mail por confirmar: Token vem vazio e só Email e os dois campos abaixo valem. */
     ConfirmacaoPendente?: boolean;
     EnvioFalhou?: boolean;

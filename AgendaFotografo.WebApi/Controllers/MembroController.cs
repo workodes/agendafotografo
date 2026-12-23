@@ -3,6 +3,7 @@ using AgendaFotografo.Domain.Constants;
 using AgendaFotografo.Domain.Entities;
 using AgendaFotografo.Domain.Enums;
 using AgendaFotografo.Domain.Interfaces;
+using AgendaFotografo.WebApi.Attributes;
 using AgendaFotografo.WebApi.Helpers;
 using AgendaFotografo.WebApi.Models;
 using AgendaFotografo.WebApi.Models.Cadastros;
@@ -19,6 +20,7 @@ namespace AgendaFotografo.WebApi.Controllers;
 /// (<see cref="AssinanteEscopo"/>); registro de outro assinante = 404. O membro não faz login.
 /// </summary>
 [Authorize(Roles = RoleNames.Assinante)]
+[SomenteOrganizador("Equipe não está disponível no seu plano.")]
 public class MembroController(
     IBaseRepository<Membro> repMembro,
     IUnitOfWork unitOfWork,

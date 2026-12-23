@@ -81,7 +81,7 @@
                                     <td mat-cell *matCellDef="let p" class="whitespace-nowrap hidden md:table-cell">
                                         <!-- Plano 27: no Gratuito, os módulos marcados aparecem no menu com cadeado -->
                                         <span *ngIf="p.PlanoGratuito; else qtdModulos" class="text-secondary">{{ p.QtdModulos }} no menu</span>
-                                        <ng-template #qtdModulos>{{ p.QtdModulos }} de {{ totalModulos }}</ng-template>
+                                        <ng-template #qtdModulos>{{ p.QtdModulos }} de {{ p.PLA_TIPO === 1 ? totalModulosIndividual : totalModulos }}</ng-template>
                                     </td>
                                 </ng-container>
 

@@ -16,6 +16,7 @@ using AgendaFotografo.WebApi.Services.Candidaturas;
 using AgendaFotografo.WebApi.Services.Assinantes;
 using AgendaFotografo.WebApi.Services.Avisos;
 using AgendaFotografo.WebApi.Services.Chat;
+using AgendaFotografo.WebApi.Services.Atividade;
 using AgendaFotografo.WebApi.Services.Dashboard;
 using AgendaFotografo.WebApi.Services.Emails;
 using AgendaFotografo.WebApi.Services.Eventos;
@@ -205,6 +206,7 @@ public static class Setup
         services.AddScoped<AgendaConsulta>();
         services.AddScoped<AvisoConsultas>();
         services.AddScoped<DashboardConsultas>();
+        services.AddScoped<AtividadeConsultas>();
         services.AddScoped<FinanceiroConsultas>();
         services.AddScoped<GastoFixoGeracao>();
         services.AddScoped<PendenciaChecklistPadrao>();

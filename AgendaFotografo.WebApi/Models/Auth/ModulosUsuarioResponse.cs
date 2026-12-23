@@ -8,4 +8,7 @@ public class ModulosUsuarioResponse
     /// <summary>Nome do plano; nulo = conta sem plano (só a base).</summary>
     public string? PlanoNome { get; set; }
     public ModuloPlano[] Modulos { get; set; } = [];
+
+    /// <summary>Tipo do plano (plano 30; <see cref="TipoPlano"/>: 1 Individual, 2 Organizador). Assinante sem plano = Organizador.</summary>
+    public TipoPlano? PlanoTipo { get; set; }
 }
