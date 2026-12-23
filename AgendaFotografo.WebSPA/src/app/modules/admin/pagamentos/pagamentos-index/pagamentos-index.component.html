@@ -1,0 +1,38 @@
+<div class="absolute inset-0 flex flex-col min-w-0 overflow-hidden">
+    <app-pagina-cabecalho titulo="Pagamentos" subtitulo="Conexão do sistema com o Asaas. Nada é cobrado por aqui."></app-pagina-cabecalho>
+
+    <div class="flex flex-col flex-auto min-h-0 overflow-auto py-4 px-4 sm:px-6 md:px-8">
+        <section class="w-full max-w-xl shrink-0 rounded-2xl border bg-card p-4 sm:p-6 shadow" aria-labelledby="asaas-titulo"
+            [attr.aria-busy]="loading">
+            <h2 id="asaas-titulo" class="text-lg font-semibold">Asaas</h2>
+
+            <!-- Região sempre presente, para o leitor de tela anunciar o resultado -->
+            <div class="mt-4 min-h-24" aria-live="polite">
+                <div *ngIf="loading" class="flex items-center gap-3">
+                    <mat-spinner diameter="24" aria-hidden="true"></mat-spinner>
+                    <span>Verificando a conexão</span>
+                </div>
+
+                <div *ngIf="status" class="flex flex-col items-start gap-3">
+                    <span class="rounded-full px-3 py-1 text-sm font-semibold" [ngClass]="situacaoCor[status.Situacao]">
+                        {{ situacaoRotulo[status.Situacao] }}
+                    </span>
+                    <div *ngIf="status.Ambiente" class="text-sm">
+                        <span class="text-secondary">Ambiente:</span>
+                        <span class="ml-1 font-medium">{{ ambienteRotulo[status.Ambiente] }}</span>
+                    </div>
+                    <p class="break-words">{{ status.Mensagem }}</p>
+                </div>
+
+                <div *ngIf="textoErro" class="flex items-start gap-3">
+                    <mat-icon class="shrink-0 text-hint" svgIcon="heroicons_outline:exclamation-triangle"></mat-icon>
+                    <p class="min-w-0 break-words font-medium">{{ textoErro }}</p>
+                </div>
+            </div>
+
+            <button mat-stroked-button type="button" class="mt-4 min-h-[44px] w-full sm:w-auto" [disabled]="loading" (click)="verificar()">
+                Testar de novo
+            </button>
+        </section>
+    </div>
+</div>

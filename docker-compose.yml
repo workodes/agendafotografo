@@ -62,6 +62,10 @@ services:
       Google__ClientId: "${AGENDA_GOOGLE_CLIENT_ID:-}"
       # Dias do teste grátis no autocadastro (inclui o dia do cadastro).
       Teste__DiasGratis: "${AGENDA_TESTE_DIAS_GRATIS:-15}"
+      # Pagamento pelo Asaas (plano 31). A chave vem SÓ do Environment do Dokploy; NUNCA neste arquivo. Vazia = pagamento desligado.
+      # A chave começa com "$": no Environment, usar aspas simples e conferir o valor no container (ver docs/deploy.md, "Pagamentos (Asaas)").
+      Asaas__ApiKey: "${AGENDA_ASAAS_APIKEY:-}"
+      Asaas__UrlBase: "${AGENDA_ASAAS_URLBASE:-https://api-sandbox.asaas.com/v3}"
       # E-mails da conta (confirmação, boas-vindas e nova senha; plano 18). Valores só nas variáveis do Dokploy (Environment); NUNCA neste arquivo.
       # Vazio = e-mail desligado (o cadastro manual entra direto e o "Esqueci minha senha" não aparece). Ver docs/deploy.md ("E-mails da conta").
       MailSettings__Mail: "${AGENDA_MAIL_REMETENTE:-}"

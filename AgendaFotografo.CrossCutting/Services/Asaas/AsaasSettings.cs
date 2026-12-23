@@ -1,0 +1,81 @@
+using Microsoft.Extensions.Configuration;
+
+namespace AgendaFotografo.CrossCutting.Services.Asaas;
+
+/// <summary>
+/// Configuração do Asaas (plano 31). Seção <c>Asaas</c>: <c>ApiKey</c> (sempre vazia no appsettings.json; User Secrets no computador e
+/// <c>Asaas__ApiKey</c> no servidor) e <c>UrlBase</c> (vazia = Sandbox). Sem chave, o pagamento fica desligado. A conferência é feita aqui,
+/// antes de qualquer chamada: com <see cref="ProblemaConfiguracao"/> preenchido, nada sai para o Asaas. A chave nunca vai a logs nem a respostas.
+/// </summary>
+public class AsaasSettings
+{
+    public const string UrlSandbox = "https://api-sandbox.asaas.com/v3";
+    public const string UrlProducao = "https://api.asaas.com/v3";
+
+    private const string PrefixoSandbox = "$aact_hmlg_";
+    private const string PrefixoProducao = "$aact_prod_";
+
+    private const string MsgEndereco = "O endereço do Asaas configurado não é válido.";
+    private const string MsgChave = "A chave do Asaas está incompleta ou em formato inesperado. Confira se o $ do início foi mantido.";
+
+    public AsaasSettings(string? apiKey, string? urlBase)
+    {
+        ApiKey = (apiKey ?? string.Empty).Trim();
+        var url = (urlBase ?? string.Empty).Trim();
+        UrlBase = url.Length == 0 ? UrlSandbox : url;
+    }
+
+    public string ApiKey { get; }
+    public string UrlBase { get; }
+
+    public bool Ligado => ApiKey.Length > 0;
+
+    /// <summary>Endereço oficial do <see cref="UrlBase"/> (com ou sem barra no fim); nulo se não for um dos dois. Só ele recebe a chave.</summary>
+    public string? UrlOficial
+    {
+        get
+        {
+            var url = UrlBase.EndsWith('/') ? UrlBase[..^1] : UrlBase;
+            if (string.Equals(url, UrlSandbox, StringComparison.OrdinalIgnoreCase)) return UrlSandbox;
+            if (string.Equals(url, UrlProducao, StringComparison.OrdinalIgnoreCase)) return UrlProducao;
+            return null;
+        }
+    }
+
+    /// <summary>Ambiente em uso; nulo quando o pagamento está desligado ou a configuração é inválida.</summary>
+    public AmbienteAsaas? Ambiente => Ligado && ProblemaConfiguracao is null ? AmbienteDoEndereco() : null;
+
+    /// <summary>Motivo pronto para a tela (sem valores da configuração). Nulo quando está desligado ou está tudo certo.</summary>
+    public string? ProblemaConfiguracao
+    {
+        get
+        {
+            if (!Ligado) return null;
+            if (UrlOficial is null) return MsgEndereco;
+
+            var ambienteDaChave = AmbienteDaChave();
+            if (ambienteDaChave is null) return MsgChave;
+
+            var ambienteDoEndereco = AmbienteDoEndereco();
+            return ambienteDaChave == ambienteDoEndereco
+                ? null
+                : $"A chave é de {Nome(ambienteDaChave.Value)}, mas o endereço é de {Nome(ambienteDoEndereco)}. Use os dois do mesmo ambiente.";
+        }
+    }
+
+    public static string Nome(AmbienteAsaas ambiente) => ambiente == AmbienteAsaas.Producao ? "Produção" : "Sandbox";
+
+    public static AsaasSettings Ler(IConfiguration configuration) =>
+        new(configuration["Asaas:ApiKey"], configuration["Asaas:UrlBase"]);
+
+    private AmbienteAsaas AmbienteDoEndereco() => UrlOficial == UrlProducao ? AmbienteAsaas.Producao : AmbienteAsaas.Sandbox;
+
+    /// <summary>Pelo prefixo da chave. Nulo se o prefixo é desconhecido, se não há nada depois dele ou se há espaço, quebra de linha ou caractere fora do ASCII.</summary>
+    private AmbienteAsaas? AmbienteDaChave()
+    {
+        if (ApiKey.Any(c => c is <= ' ' or > '~')) return null;
+        if (ApiKey.StartsWith(PrefixoSandbox, StringComparison.Ordinal) && ApiKey.Length > PrefixoSandbox.Length) return AmbienteAsaas.Sandbox;
+        if (ApiKey.StartsWith(PrefixoProducao, StringComparison.Ordinal) && ApiKey.Length > PrefixoProducao.Length) return AmbienteAsaas.Producao;
+        return null;
+    }
+}

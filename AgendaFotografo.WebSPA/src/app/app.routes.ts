@@ -24,6 +24,13 @@ const rotasAdmin: Route[] = [
     ...rotasComuns,
     { path: 'assinantes', loadChildren: () => import('app/modules/admin/assinantes/assinantes.routes') },
     { path: 'planos', data: { titulo: 'Planos' }, loadChildren: () => import('app/modules/admin/planos/planos.routes') },
+<<<<<<< Updated upstream
+=======
+    // Plano 29: uso das contas (cartões, gráfico semanal, lista com selo e ficha com a linha do tempo). Só no bloco do Admin.
+    { path: 'uso', data: { titulo: 'Uso das contas' }, loadChildren: () => import('app/modules/admin/uso/uso.routes') },
+    // Plano 31: conexão com o Asaas (só leitura). Só no bloco do Admin.
+    { path: 'pagamentos', data: { titulo: 'Pagamentos' }, loadChildren: () => import('app/modules/admin/pagamentos/pagamentos.routes') },
+>>>>>>> Stashed changes
 ];
 
 // Área do Assinante (coordenador): Equipe, Organizadores e Tipos de evento (plano 02); Eventos e Visão do dia (plano 03); Agenda (plano 04); Pendências (plano 06); Checklist padrão (plano 07); Início (plano 08); Financeiro (plano 22); Evento de outra equipe (plano 23). Link público etc. entram aqui, um plano por módulo.

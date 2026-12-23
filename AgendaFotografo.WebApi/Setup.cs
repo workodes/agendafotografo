@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using System.Text;
 using AgendaFotografo.CrossCutting.Services.Arquivos;
+using AgendaFotografo.CrossCutting.Services.Asaas;
 using AgendaFotografo.CrossCutting.Services.Google;
 using AgendaFotografo.CrossCutting.Services.IA;
 using AgendaFotografo.CrossCutting.Services.Mail;
@@ -10,6 +11,7 @@ using AgendaFotografo.Domain.Interfaces;
 using AgendaFotografo.Infra.Data.Context;
 using AgendaFotografo.Infra.Data.Interceptors;
 using AgendaFotografo.Infra.Data.Repository;
+using AgendaFotografo.WebApi.Services.Asaas;
 using AgendaFotografo.WebApi.Services.Candidaturas;
 using AgendaFotografo.WebApi.Services.Assinantes;
 using AgendaFotografo.WebApi.Services.Avisos;
@@ -217,6 +219,14 @@ public static class Setup
         services.AddHttpClient<LocalBusca>(c => c.Timeout = TimeSpan.FromSeconds(5));
         services.AddHttpClient<LinkMapsExpansor>(c => c.Timeout = TimeSpan.FromSeconds(5))
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+
+        // Pagamento pelo Asaas (plano 31): Asaas:ApiKey vazia = desligado. A chave só vai aos endereços oficiais, sem seguir redirecionamento
+        // e oculta nos logs do HttpClient.
+        services.AddSingleton(AsaasSettings.Ler(configuration));
+        services.AddHttpClient<AsaasClient>(c => c.Timeout = AsaasClient.TempoLimite)
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false })
+            .RedactLoggedHeaders([AsaasClient.CabecalhoChave]);
+        services.AddHostedService<AsaasAvisoInicial>();
 
         // Login/cadastro com Google: Google:ClientId (vazio = Google desligado). Validação do ID token só na API.
         services.AddSingleton(new GoogleSettings { ClientId = (configuration["Google:ClientId"] ?? string.Empty).Trim() });

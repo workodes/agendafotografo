@@ -50,12 +50,35 @@ Definidas em *Environment* do serviço Compose no Dokploy (ou num `.env` local).
 | `AGENDA_IA_MODELO` | Não | vazio (chat desligado) | `IA__Modelo` | nome do modelo ou do deployment |
 | `AGENDA_IA_ENDPOINT` | Não | vazio | `IA__Endpoint` | obrigatório no Azure OpenAI |
 | `AGENDA_IA_LIMITE_DIARIO` | Não | `100` | `IA__LimiteDiario` | mensagens por assinante por dia |
+| `AGENDA_ASAAS_APIKEY` | Não | vazio (pagamento desligado) | `Asaas__ApiKey` | segredo do Asaas: só no Environment do Dokploy, entre aspas simples (ver "Pagamentos (Asaas)") |
+| `AGENDA_ASAAS_URLBASE` | Não | `https://api-sandbox.asaas.com/v3` | `Asaas__UrlBase` | produção: `https://api.asaas.com/v3` (só com a chave de produção) |
 | `AGENDA_MAIL_REMETENTE` | Não | vazio (e-mail desligado) | `MailSettings__Mail` | endereço do remetente, do domínio verificado no provedor |
 | `AGENDA_MAIL_USUARIO` | Não | vazio (usa o remetente) | `MailSettings__Usuario` | login do SMTP, quando for diferente do remetente (ver "E-mails da conta") |
 | `AGENDA_MAIL_SENHA` | Não | vazio (e-mail desligado) | `MailSettings__Password` | segredo do SMTP: só no Environment do Dokploy |
 | `AGENDA_MAIL_HOST` | Não | vazio (e-mail desligado) | `MailSettings__Host` | servidor SMTP do provedor |
 | `AGENDA_MAIL_PORTA` | Não | `587` | `MailSettings__Port` | `587` (STARTTLS) ou `465` (SSL direto) |
 | `AGENDA_URL_SISTEMA` | Não | `https://quemclica.com.br` | `MailSettings__UrlSistema` | base dos links e das imagens dos e-mails (URL http/https; sem barra no fim) |
+
+## Pagamentos (Asaas)
+
+Plano 31: a API só confere a conexão com o Asaas (nada é cobrado ainda). Sem `AGENDA_ASAAS_APIKEY` o pagamento fica desligado e o resto do sistema
+funciona como antes. A API sobe mesmo com a configuração errada: o motivo aparece no log da subida e na tela "Pagamentos" do Admin.
+
+- A chave (`$aact_hmlg_...` no Sandbox, `$aact_prod_...` na produção) **nunca** vai para o `appsettings.json`, o compose, as docs ou o git.
+  É uma exceção à convenção das outras credenciais.
+- Chave e endereço precisam ser do mesmo ambiente: `https://api-sandbox.asaas.com/v3` ou `https://api.asaas.com/v3`. Outro endereço é recusado.
+- O Asaas mostra a chave uma única vez e expira de vez a que ficar 6 meses sem uso. Guardar num gerenciador de senhas.
+
+**No servidor:**
+1. No *Environment* do Dokploy, preencher `AGENDA_ASAAS_APIKEY` com o valor entre **aspas simples** (`'...'`) e fazer o redeploy. O Docker Compose lê
+   aspas simples como texto literal; **conferir** se o Dokploy as mantém (passo 2).
+2. No terminal da VM, conferir o tamanho e o início, sem mostrar a chave:
+   `docker exec <container agenda-api> sh -c 'printf %s "$Asaas__ApiKey" | wc -c; printf %s "$Asaas__ApiKey" | cut -c1-11'`
+3. O tamanho deve ser igual ao da chave original, e o início deve ser `$aact_hmlg_` ou `$aact_prod_`.
+4. Tamanho 0, ou "Desligado" na tela com a variável preenchida, indica que o `$` foi interpretado. Ajustar as aspas e repetir.
+
+**No computador (desenvolvimento):** User Secrets, com aspas **simples** para o terminal não interpretar o `$`:
+`dotnet user-secrets set "Asaas:ApiKey" '<chave do Sandbox>' --project AgendaFotografo.WebApi`
 
 ## Acessar o banco pelo DBeaver (túnel SSH)
 
