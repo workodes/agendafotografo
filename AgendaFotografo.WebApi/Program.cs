@@ -109,6 +109,9 @@ builder.Services.AddRateLimiter(o =>
             Window = TimeSpan.FromMinutes(1),
             QueueLimit = 0
         }));
+
+    // Assinatura (plano 32): por conta, não por IP
+    o.AddPolicy(Setup.PoliticaPrepararCliente, Setup.LimitePrepararCliente);
 });
 
 var app = builder.Build();
@@ -141,9 +144,10 @@ app.UseDefaultFiles();
 app.UseStaticFiles();
 app.UseRouting();
 app.UseCors();
-app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
+// Depois da autenticação: a política PrepararCliente separa os contadores pela conta do usuário
+app.UseRateLimiter();
 app.MapControllers();
 app.MapFallbackToFile("{*path:regex(^(?!api/).*$)}", "index.html");
 

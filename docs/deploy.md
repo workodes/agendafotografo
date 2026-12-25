@@ -61,7 +61,8 @@ Definidas em *Environment* do serviço Compose no Dokploy (ou num `.env` local).
 
 ## Pagamentos (Asaas)
 
-Plano 31: a API só confere a conexão com o Asaas (nada é cobrado ainda). Sem `AGENDA_ASAAS_APIKEY` o pagamento fica desligado e o resto do sistema
+Planos 31 e 32: a API confere a conexão e cadastra a conta como cliente no Asaas quando a pessoa pede para continuar com a assinatura (nada é
+cobrado ainda). Sem `AGENDA_ASAAS_APIKEY` o pagamento fica desligado e o resto do sistema
 funciona como antes. A API sobe mesmo com a configuração errada: o motivo aparece no log da subida e na tela "Pagamentos" do Admin.
 
 - A chave (`$aact_hmlg_...` no Sandbox, `$aact_prod_...` na produção) **nunca** vai para o `appsettings.json`, o compose, as docs ou o git.
@@ -69,7 +70,13 @@ funciona como antes. A API sobe mesmo com a configuração errada: o motivo apar
 - Chave e endereço precisam ser do mesmo ambiente: `https://api-sandbox.asaas.com/v3` ou `https://api.asaas.com/v3`. Outro endereço é recusado.
 - O Asaas mostra a chave uma única vez e expira de vez a que ficar 6 meses sem uso. Guardar num gerenciador de senhas.
 
-**No servidor:**
+**Permissões da chave** (plano 32): `CUSTOMER:READ` e `CUSTOMER:WRITE`.
+
+> **No servidor, deixar `AGENDA_ASAAS_APIKEY` vazia até a etapa 7 (produção), inclusive antes do deploy do plano 32.** A chave do Sandbox só foi
+> necessária no servidor para conferir se o `$` chega inteiro ao container (passos abaixo). Com ela preenchida, o "Continuar" de um cliente real
+> mandaria os dados dele para o ambiente de testes. Na virada para produção não é preciso SQL: o código gravado no Sandbox deixa de valer sozinho.
+
+**No servidor** (só para a conferência do `$` e, na etapa 7, para a chave de produção):
 1. No *Environment* do Dokploy, preencher `AGENDA_ASAAS_APIKEY` com o valor entre **aspas simples** (`'...'`) e fazer o redeploy. O Docker Compose lê
    aspas simples como texto literal; **conferir** se o Dokploy as mantém (passo 2).
 2. No terminal da VM, conferir o tamanho e o início, sem mostrar a chave:

@@ -31,4 +31,13 @@ public class Assinante : BaseEntity
     /// </summary>
     public Guid? ASS_PLANO_ID { get; set; }
     public Plano? Plano { get; set; }
+
+    /// <summary>Código do cliente no Asaas (<c>cus_...</c>, plano 32). Gravado só pelo servidor e nunca devolvido pela API.</summary>
+    public string? ASS_ASAAS_CLIENTE { get; set; }
+
+    /// <summary>
+    /// Ambiente do Asaas em que o código vale (1 Sandbox, 2 Produção; enum <c>AmbienteAsaas</c> do CrossCutting, que o Domain não referencia).
+    /// Código de outro ambiente é tratado como inexistente.
+    /// </summary>
+    public int? ASS_ASAAS_AMBIENTE { get; set; }
 }

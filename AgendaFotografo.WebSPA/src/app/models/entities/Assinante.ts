@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/naming-convention */
-// AssinanteModel da API. Entrada: Id, ASS_NOME, ASS_CPF_CNPJ, ASS_EMAIL, ASS_TELEFONE, ASS_TESTE_ATE (e ASS_PLANO_ID só no Criar).
+// AssinanteModel da API. Entrada: Id, ASS_NOME, ASS_CPF_CNPJ, ASS_EMAIL, ASS_TELEFONE, ASS_TESTE_ATE (e ASS_PLANO_ID só no Criar
+// e DocumentoAoAbrir só no Atualizar).
 // Só saída: ASS_ATIVO, ExigirTrocaSenha, LastLogin, CreatedAt (a API ignora na entrada).
 export class Assinante {
     Id?: string;
@@ -26,4 +27,8 @@ export class Assinante {
     ASS_ORIGEM?: number;
     /** Só saída: null = sem prazo, 0 = encerrado. */
     TesteDiasRestantes?: number | null;
+    /** Só saída, só no Atualizar (plano 32): a ficha foi salva, mas o Asaas não foi atualizado. */
+    AvisoAsaas?: string | null;
+    /** Só entrada, só no Atualizar (plano 32): o ASS_CPF_CNPJ que a API devolveu à ficha (null = sem documento). */
+    DocumentoAoAbrir?: string | null;
 }

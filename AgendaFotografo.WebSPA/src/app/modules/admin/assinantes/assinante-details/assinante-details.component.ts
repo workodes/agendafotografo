@@ -57,6 +57,9 @@ export class AssinanteDetailsComponent implements OnInit, OnDestroy {
     readonly testeEmAlerta = testeEmAlerta;
     salvando = false;
     acaoEmAndamento = false;
+    // Plano 32: o ASS_CPF_CNPJ que a API devolveu (não o valor do campo). Vai no Atualizar para a ficha antiga não apagar nem trocar
+    // um documento gravado depois que ela foi aberta.
+    private _documentoAoAbrir: string | null = null;
     private _destroy$ = new Subject<void>();
 
     constructor(
@@ -102,6 +105,7 @@ export class AssinanteDetailsComponent implements OnInit, OnDestroy {
             this.planos = data['data']?.planos ?? [];
             if (assinante) {
                 this.assinante = assinante;
+                this._documentoAoAbrir = assinante.ASS_CPF_CNPJ ?? null;
                 this.aplicarDocumento(assinante);
                 this.form.reset({
                     ASS_NOME: assinante.ASS_NOME,
@@ -115,6 +119,7 @@ export class AssinanteDetailsComponent implements OnInit, OnDestroy {
                 this.aplicarTeste(assinante);
             } else {
                 this.assinante = undefined;
+                this._documentoAoAbrir = null;
                 this.form.get('ASS_CPF_CNPJ')!.setValidators([GenericValidator.isValidCpfOrCnpj()]);
                 // Criado pelo Admin: o padrão é sem prazo.
                 this.form.reset({ ASS_NOME: '', ASS_EMAIL: '', ASS_CPF_CNPJ: '', ASS_TELEFONE: '', SEM_PRAZO: true, ASS_TESTE_ATE: null, ASS_PLANO_ID: null });
@@ -151,10 +156,12 @@ export class AssinanteDetailsComponent implements OnInit, OnDestroy {
 
         this.salvando = true;
         if (body.Id) {
+            body.DocumentoAoAbrir = this._documentoAoAbrir;
             this._service.Update(body).subscribe({
-                next: () => {
+                next: salvo => {
                     this.salvando = false;
-                    this._snackBar.open('Assinante salvo com sucesso.', 'X', { duration: 4000 });
+                    // Plano 32: a ficha foi salva; o AvisoAsaas só avisa que o Asaas não foi atualizado (não é erro).
+                    this._snackBar.open(salvo?.AvisoAsaas || 'Assinante salvo com sucesso.', 'X', { duration: salvo?.AvisoAsaas ? 10000 : 4000 });
                     this._service.NotificarAlteracao();
                     this.voltar();
                 },
@@ -201,6 +208,7 @@ export class AssinanteDetailsComponent implements OnInit, OnDestroy {
         this._acoes.alterarPlano(this.assinante as any).subscribe({
             next: atualizado => {
                 this.assinante = atualizado;
+                this.receberDocumento(atualizado);
                 this.aplicarDocumento(atualizado);
                 this.form.get('ASS_CPF_CNPJ')!.updateValueAndValidity({ emitEvent: false });
                 if (atualizado.ASS_TIPO === TipoAssinante.Fotografo) {
@@ -221,6 +229,17 @@ export class AssinanteDetailsComponent implements OnInit, OnDestroy {
             return `${this.assinante?.PlanoNome || 'Gratuito'} (só vê a agenda)`;
         }
         return this.assinante?.PlanoNome || 'Sem plano';
+    }
+
+    // Dados novos da API numa ficha aberta. Se o campo não foi editado, ele e o documento de referência acompanham a API; se foi,
+    // os dois ficam como estão e a API recusa o salvar caso o documento tenha mudado (atualizar só a referência liberaria a troca).
+    private receberDocumento(assinante: Assinante): void {
+        const campo = this.form.get('ASS_CPF_CNPJ')!;
+        const digitos = (valor: unknown): string => String(valor ?? '').replace(/\D/g, '');
+        if (digitos(campo.value) === digitos(this._documentoAoAbrir)) {
+            this._documentoAoAbrir = assinante.ASS_CPF_CNPJ ?? null;
+            campo.setValue(this._documentoAoAbrir ?? '', { emitEvent: false });
+        }
     }
 
     // Gratuito: CPF ou CNPJ obrigatório; com plano: CPF ou CNPJ, opcional (como antes).
@@ -273,6 +292,7 @@ export class AssinanteDetailsComponent implements OnInit, OnDestroy {
         acao.subscribe({
             next: atualizado => {
                 this.assinante = atualizado;
+                this.receberDocumento(atualizado);
                 this.acaoEmAndamento = false;
             },
             error: () => (this.acaoEmAndamento = false),

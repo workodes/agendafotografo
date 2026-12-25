@@ -28,6 +28,13 @@ namespace AgendaFotografo.Infra.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("char(36)");
 
+                    b.Property<int?>("ASS_ASAAS_AMBIENTE")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ASS_ASAAS_CLIENTE")
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
                     b.Property<bool>("ASS_ATIVO")
                         .HasColumnType("tinyint(1)");
 
@@ -72,6 +79,9 @@ namespace AgendaFotografo.Infra.Data.Migrations
                     b.HasIndex("ASS_NOME");
 
                     b.HasIndex("ASS_PLANO_ID");
+
+                    b.HasIndex("ASS_ASAAS_AMBIENTE", "ASS_ASAAS_CLIENTE")
+                        .IsUnique();
 
                     b.ToTable("ASSINANTES", (string)null);
                 });

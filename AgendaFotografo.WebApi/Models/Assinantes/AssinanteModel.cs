@@ -1,10 +1,11 @@
+using System.Text.Json.Serialization;
 using AgendaFotografo.Domain.Enums;
 
 namespace AgendaFotografo.WebApi.Models.Assinantes;
 
 /// <summary>
 /// Ficha do assinante (entrada e saída). Nomes C# exatos no JSON. Na entrada só são lidos Id, ASS_NOME, ASS_CPF_CNPJ,
-/// ASS_EMAIL, ASS_TELEFONE e ASS_TESTE_ATE (e ASS_PLANO_ID só no Criar); os demais campos são somente de saída.
+/// ASS_EMAIL, ASS_TELEFONE e ASS_TESTE_ATE (e ASS_PLANO_ID só no Criar e DocumentoAoAbrir só no Atualizar); os demais campos são somente de saída.
 /// </summary>
 public class AssinanteModel
 {
@@ -13,6 +14,13 @@ public class AssinanteModel
 
     /// <summary>Opcional. Trafega só com dígitos.</summary>
     public string? ASS_CPF_CNPJ { get; set; }
+
+    /// <summary>
+    /// Somente entrada, só no Atualizar (plano 32): o CPF/CNPJ que a ficha recebeu ao abrir (nulo ou vazio = sem documento). Nunca é
+    /// devolvido nem registrado em log.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? DocumentoAoAbrir { get; set; }
     public string ASS_EMAIL { get; set; } = string.Empty;
 
     /// <summary>Opcional. Trafega só com dígitos.</summary>
@@ -42,4 +50,7 @@ public class AssinanteModel
     public bool ExigirTrocaSenha { get; set; }
     public DateTime? LastLogin { get; set; }
     public DateTime? CreatedAt { get; set; }
+
+    /// <summary>Somente saída, só no Atualizar (plano 32): texto quando a ficha foi salva mas o Asaas não foi atualizado.</summary>
+    public string? AvisoAsaas { get; set; }
 }

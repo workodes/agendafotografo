@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using System.Text;
+using System.Threading.RateLimiting;
 using AgendaFotografo.CrossCutting.Services.Arquivos;
 using AgendaFotografo.CrossCutting.Services.Asaas;
 using AgendaFotografo.CrossCutting.Services.Google;
@@ -39,6 +40,21 @@ namespace AgendaFotografo.WebApi;
 
 public static class Setup
 {
+    /// <summary>
+    /// Política de rate limit do <c>Assinatura/PrepararCliente</c> (plano 32): 10 requisições por minuto por conta (usuário autenticado,
+    /// nunca o IP). Exige o <c>UseRateLimiter</c> depois da autenticação e da autorização.
+    /// </summary>
+    public const string PoliticaPrepararCliente = "PrepararCliente";
+
+    public static RateLimitPartition<string> LimitePrepararCliente(HttpContext contexto) => RateLimitPartition.GetFixedWindowLimiter(
+        contexto.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "anonimo",
+        _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 10,
+            Window = TimeSpan.FromMinutes(1),
+            QueueLimit = 0
+        });
+
     /// <summary>
     /// Único ponto que monta a connection string: connection string do appsettings (que já traz a senha, por convenção da equipe).
     /// <c>Db:Password</c> (User Secrets ou variável <c>Db__Password</c>), se definido, sobrescreve a senha; a variável
@@ -229,6 +245,9 @@ public static class Setup
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false })
             .RedactLoggedHeaders([AsaasClient.CabecalhoChave]);
         services.AddHostedService<AsaasAvisoInicial>();
+        // Cliente no Asaas (plano 32): trava por conta em memória (uma só instância da API)
+        services.AddSingleton<AsaasTravas>();
+        services.AddScoped<AsaasClientes>();
 
         // Login/cadastro com Google: Google:ClientId (vazio = Google desligado). Validação do ID token só na API.
         services.AddSingleton(new GoogleSettings { ClientId = (configuration["Google:ClientId"] ?? string.Empty).Trim() });

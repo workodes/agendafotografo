@@ -18,8 +18,11 @@ public enum AsaasTipoErro
     /// <summary>429. Não há repetição automática.</summary>
     LimiteAtingido = 5,
 
-    /// <summary>Tempo esgotado, rede, 5xx ou qualquer outra resposta.</summary>
-    SemResposta = 6
+    /// <summary>Tempo esgotado, rede, 5xx, resposta 2xx ilegível ou qualquer outra resposta.</summary>
+    SemResposta = 6,
+
+    /// <summary>404 ou cliente marcado como excluído, inclusive o confirmado por consulta depois de um 400 (plano 32).</summary>
+    NaoEncontrado = 7
 }
 
 public class AsaasException(AsaasTipoErro tipo, string mensagem, int? codigoHttp = null) : Exception(mensagem)
@@ -28,4 +31,7 @@ public class AsaasException(AsaasTipoErro tipo, string mensagem, int? codigoHttp
 
     /// <summary>Código HTTP devolvido pelo Asaas; nulo quando não houve resposta.</summary>
     public int? CodigoHttp { get; } = codigoHttp;
+
+    /// <summary>Código HTTP da consulta feita depois de um 400 na atualização; nulo se não houve consulta ou resposta.</summary>
+    public int? CodigoConsulta { get; init; }
 }

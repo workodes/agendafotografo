@@ -7,6 +7,7 @@ using AgendaFotografo.Infra.Data.Context;
 using AgendaFotografo.WebApi.Helpers;
 using AgendaFotografo.WebApi.Models;
 using AgendaFotografo.WebApi.Models.Assinantes;
+using AgendaFotografo.WebApi.Services.Asaas;
 using AgendaFotografo.WebApi.Services.Assinantes;
 using AgendaFotografo.WebApi.Services.CurrentUser;
 using AgendaFotografo.WebApi.Services.Security;
@@ -32,6 +33,7 @@ public class AssinanteController(
     ICurrentUser currentUser,
     AssinanteCadastro cadastro,
     AssinantePlanoTroca planoTroca,
+    AsaasClientes asaasClientes,
     ILogger<AssinanteController> logger) : AgendaFotografoController
 {
     private readonly IBaseRepository<Assinante> _repAssinante = repAssinante;
@@ -42,6 +44,7 @@ public class AssinanteController(
     private readonly ICurrentUser _currentUser = currentUser;
     private readonly AssinanteCadastro _cadastro = cadastro;
     private readonly AssinantePlanoTroca _planoTroca = planoTroca;
+    private readonly AsaasClientes _asaasClientes = asaasClientes;
     private readonly ILogger<AssinanteController> _logger = logger;
 
     private const int PageSizeMaximo = 100;
@@ -56,6 +59,11 @@ public class AssinanteController(
     private const string MsgEscolhaPlano = "Escolha o plano.";
     private const string MsgGratuitoSemDocumento = "Para deixar a conta como Gratuito, preencha antes o CPF/CNPJ na ficha.";
     private const string MsgGratuitoSoPeloSite = "A conta Gratuito é criada só pelo cadastro do site.";
+    private const string MsgAsaasNaoAtualizado = "Ficha salva, mas o Asaas não foi atualizado. Salve de novo em alguns minutos.";
+    private const string MsgAsaasClienteInexistente =
+        "Ficha salva. O cadastro desta conta não existe mais no Asaas e será refeito quando ela clicar em Continuar em Minha assinatura.";
+    private const string MsgDocumentoMudou =
+        "O CPF/CNPJ desta conta mudou depois que a ficha foi aberta. Abra a ficha de novo antes de salvar.";
 
     // =====================================================================================================
     // Consultas
@@ -239,7 +247,10 @@ public class AssinanteController(
         }
     }
 
-    /// <summary>Altera nome, CPF/CNPJ, e-mail, telefone e ASS_TESTE_ATE (ignora ASS_ATIVO, ASS_ORIGEM e ASS_TIPO). E-mail e nome acompanham o usuário de login.</summary>
+    /// <summary>
+    /// Altera nome, CPF/CNPJ, e-mail, telefone e ASS_TESTE_ATE (ignora ASS_ATIVO, ASS_ORIGEM e ASS_TIPO). E-mail e nome acompanham o usuário de
+    /// login. Ficha antiga não apaga nem troca o CPF/CNPJ que mudou depois (<c>DocumentoAoAbrir</c>). Depois do commit, atualiza o cliente no Asaas, se houver (plano 32); a falha não muda o 200 e vem em <c>AvisoAsaas</c>.
+    /// </summary>
     [HttpPut]
     public async Task<IActionResult> Atualizar([FromBody] AssinanteModel model, CancellationToken cancellationToken)
     {
@@ -263,6 +274,14 @@ public class AssinanteController(
                 return NotFound(MsgNaoEncontrado);
             }
 
+            // Plano 32: a própria conta também grava o documento. Se ele mudou depois que a ficha foi aberta (campo ausente = aberta
+            // vazia), só passa quem envia o valor que já está no banco
+            var documentoLido = assinante.ASS_CPF_CNPJ;
+            var documentoNoBanco = AssinanteCadastro.SomenteDigitosOuNulo(documentoLido);
+            if (documentoNoBanco != AssinanteCadastro.SomenteDigitosOuNulo(model.DocumentoAoAbrir)
+                && documentoNoBanco != model.ASS_CPF_CNPJ)
+                throw new Exception(MsgDocumentoMudou);
+
             var usuario = await _db.Users.Where(x => x.AssinanteId == assinante.Id).OrderBy(x => x.CreatedAt)
                 .FirstOrDefaultAsync(cancellationToken);
 
@@ -285,6 +304,16 @@ public class AssinanteController(
                 await _cadastro.ValidarLoginIdentityAsync(usuario.Id, model.ASS_EMAIL);
             await _cadastro.GarantirCpfCnpjUnicoAsync(model.ASS_CPF_CNPJ, assinante.Id, cancellationToken);
 
+            // Fecha a janela entre a leitura e a gravação: se o documento vai mudar, só grava se o banco ainda tiver o valor lido
+            // (o comando trava a linha até o commit). Se não vai mudar, o EF não grava a coluna
+            if (documentoLido != model.ASS_CPF_CNPJ)
+            {
+                var linhas = await _db.Assinantes.Where(x => x.Id == assinante.Id && x.ASS_CPF_CNPJ == documentoLido)
+                    .ExecuteUpdateAsync(s => s.SetProperty(x => x.ASS_CPF_CNPJ, model.ASS_CPF_CNPJ), cancellationToken);
+                if (linhas == 0) throw new Exception(MsgDocumentoMudou);
+            }
+
+            // O SaveChanges abaixo grava o mesmo documento de novo e preenche o UpdatedAt pelo interceptor
             Aplicar(assinante, model);
 
             var usuarioMudou = false;
@@ -309,7 +338,17 @@ public class AssinanteController(
             _logger.LogInformation("Assinante atualizado. AtorId={AtorId} AssinanteId={AssinanteId}",
                 _currentUser.UserIdentity.Id, assinante.Id);
 
-            return Ok(ParaModel(assinante, usuario, await ObterNomePlanoAsync(assinante.ASS_PLANO_ID, cancellationToken)));
+            // Depois do commit (nenhuma transação aberta) e em todo salvar, mesmo sem mudança: salvar de novo é a repetição
+            var asaas = await _asaasClientes.AtualizarAsync(assinante.Id);
+
+            var resposta = ParaModel(assinante, usuario, await ObterNomePlanoAsync(assinante.ASS_PLANO_ID, cancellationToken));
+            resposta.AvisoAsaas = asaas switch
+            {
+                ResultadoFichaAsaas.Falhou => MsgAsaasNaoAtualizado,
+                ResultadoFichaAsaas.ClienteInexistente => MsgAsaasClienteInexistente,
+                _ => null
+            };
+            return Ok(resposta);
         }
         catch (DbUpdateException ex)
         {

@@ -1,0 +1,71 @@
+<div class="absolute inset-0 flex flex-col min-w-0 overflow-hidden">
+    <app-pagina-cabecalho titulo="Minha assinatura" subtitulo="O plano da sua conta."></app-pagina-cabecalho>
+
+    <div class="flex flex-col flex-auto min-h-0 overflow-auto py-4 px-4 sm:px-6 md:px-8">
+        <section class="w-full max-w-xl shrink-0 rounded-2xl border bg-card p-4 sm:p-6 shadow" aria-label="Assinatura"
+            [attr.aria-busy]="carregando || enviando">
+
+            <div *ngIf="carregando" class="flex items-center gap-3" role="status">
+                <mat-spinner diameter="24" aria-hidden="true"></mat-spinner>
+                <span>Carregando</span>
+            </div>
+
+            <div *ngIf="!carregando && erroCarga" class="flex flex-col items-start gap-4">
+                <div class="flex items-start gap-3" role="alert">
+                    <mat-icon class="shrink-0 text-hint" svgIcon="heroicons_outline:exclamation-triangle"></mat-icon>
+                    <p class="min-w-0 break-words font-medium">{{ erroCarga }}</p>
+                </div>
+                <button mat-stroked-button type="button" class="min-h-[44px] w-full sm:w-auto" (click)="carregar()">Tentar de novo</button>
+            </div>
+
+            <ng-container *ngIf="!carregando && !erroCarga && situacao">
+                <p *ngIf="!situacao.Disponivel" class="break-words font-medium" role="status">{{ situacao.Mensagem }}</p>
+
+                <form *ngIf="situacao.Disponivel" class="flex flex-col gap-4" [formGroup]="form" (ngSubmit)="continuar()" novalidate>
+                    <dl class="flex flex-col gap-3">
+                        <div>
+                            <dt class="text-sm text-secondary">Plano</dt>
+                            <dd class="break-words text-xl font-semibold">{{ situacao.PlanoNome }}</dd>
+                        </div>
+                        <div>
+                            <dt class="text-sm text-secondary">Valor por mês</dt>
+                            <dd class="text-xl font-semibold">{{ formatarMoeda(situacao.PlanoValor) }}</dd>
+                        </div>
+                    </dl>
+
+                    <div *ngIf="situacao.PrecisaDocumento && !sucesso" class="flex flex-col gap-2">
+                        <mat-form-field appearance="fill" floatLabel="always" class="fuse-mat-rounded fuse-mat-dense w-full">
+                            <mat-label>CPF/CNPJ</mat-label>
+                            <input matInput formControlName="ASS_CPF_CNPJ" mask="000.000.000-00||00.000.000/0000-00" inputmode="numeric"
+                                autocomplete="off" aria-describedby="assinatura-documento-texto">
+                            <mat-error>{{ erroDocumento() }}</mat-error>
+                        </mat-form-field>
+                        <p id="assinatura-documento-texto" class="text-sm text-secondary">
+                            Este documento também liga sua conta às equipes: você verá os eventos em que um coordenador escalou este CPF ou CNPJ.
+                            Depois de salvo, só o suporte pode alterar.
+                        </p>
+                    </div>
+
+                    <button *ngIf="!sucesso" mat-flat-button color="primary" type="submit" class="min-h-[44px] w-full sm:w-auto sm:self-start"
+                        [disabled]="enviando">
+                        <span class="inline-flex items-center gap-2">
+                            <mat-spinner *ngIf="enviando" diameter="20" aria-hidden="true"></mat-spinner>
+                            {{ enviando ? 'Aguarde' : 'Continuar' }}
+                        </span>
+                    </button>
+                </form>
+            </ng-container>
+
+            <!-- Regiões sempre presentes, para o leitor de tela anunciar o resultado -->
+            <div role="status">
+                <p *ngIf="enviando && !erroEnvio" class="mt-3 text-sm text-secondary">Preparando seu cadastro. Isso pode levar alguns segundos.</p>
+                <p *ngIf="sucesso" class="mt-4 break-words rounded-lg bg-green-100 p-3 font-medium text-green-900">{{ sucesso }}</p>
+            </div>
+            <div role="alert">
+                <p *ngIf="erroEnvio && erroEnvio !== situacao?.Mensagem" class="mt-4 break-words rounded-lg bg-red-100 p-3 font-medium text-red-900">
+                    {{ erroEnvio }}
+                </p>
+            </div>
+        </section>
+    </div>
+</div>

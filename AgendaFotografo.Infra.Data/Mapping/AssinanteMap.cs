@@ -18,6 +18,7 @@ public class AssinanteMap : BaseMap<Assinante>
         builder.Property(x => x.ASS_TESTE_ATE).HasColumnType("date");
         builder.Property(x => x.ASS_ORIGEM).IsRequired();
         builder.Property(x => x.ASS_TIPO).IsRequired();
+        builder.Property(x => x.ASS_ASAAS_CLIENTE).HasMaxLength(50);
 
         // Plano da conta (plano 24): nulo = Gratuito (ou coordenador antes do Seed)
         builder.HasOne(x => x.Plano)
@@ -27,5 +28,7 @@ public class AssinanteMap : BaseMap<Assinante>
 
         builder.HasIndex(x => x.ASS_NOME);
         builder.HasIndex(x => x.ASS_PLANO_ID);
+        // Plano 32: um cliente do Asaas pertence a uma conta só, em cada ambiente (o MySQL aceita vários nulos)
+        builder.HasIndex(x => new { x.ASS_ASAAS_AMBIENTE, x.ASS_ASAAS_CLIENTE }).IsUnique();
     }
 }

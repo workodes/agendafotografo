@@ -56,6 +56,8 @@ const rotasAssinante: Route[] = [
     // Evento de OUTRA equipe em que o coordenador foi escalado (plano 23): detalhe somente leitura, aberto pela Agenda; sem item de menu.
     // Reaproveita o detalhe do Fotógrafo, que escolhe o service pelo perfil da sessão. Só no bloco do Assinante.
     { path: 'escalas', data: { titulo: 'Evento' }, loadChildren: () => import('app/modules/fotografo/escala-detalhe/escala-detalhe.routes') },
+    // Plano 32: Minha assinatura; sem item de menu (entra no plano 33) e sem guarda de módulo.
+    { path: 'assinatura', data: { titulo: 'Minha assinatura' }, loadChildren: () => import('app/modules/assinante/assinatura/assinatura.routes') },
     // Plano 24: destino de quem abre um módulo que o plano não libera (?modulo=N). Sem item de menu.
     { path: 'nao-disponivel', data: { titulo: 'Não disponível' }, loadChildren: () => import('app/modules/assinante/nao-disponivel/nao-disponivel.routes') },
 ];

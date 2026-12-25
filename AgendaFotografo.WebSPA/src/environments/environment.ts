@@ -195,6 +195,11 @@ export const environment = {
     Asaas: {
         status: `${baseUrl}/Asaas/Status`,
     },
+    // Assinatura da própria conta (plano 32; só o Assinante).
+    Assinatura: {
+        situacao: `${baseUrl}/Assinatura/Situacao`,
+        prepararCliente: `${baseUrl}/Assinatura/PrepararCliente`,
+    },
     // Financeiro do coordenador (plano 22; só o Assinante).
     Lancamento: {
         listar: `${baseUrl}/Lancamento/Listar`,
