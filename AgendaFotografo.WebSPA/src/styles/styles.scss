@@ -198,6 +198,30 @@ fuse-horizontal-navigation.menu-horizontal {
     }
 }
 
+/* Menu do topo sempre em uma linha. */
+fuse-horizontal-navigation.menu-horizontal .fuse-horizontal-navigation-item-title {
+    white-space: nowrap;
+}
+
+/* Sem os ícones quando não cabem: menu do Assinante abaixo de 1366 px; o longo (Organizador, mais de 6 itens), abaixo de 1680 px. */
+@mixin menu-sem-icones {
+    .fuse-horizontal-navigation-wrapper .fuse-horizontal-navigation-item-wrapper .fuse-horizontal-navigation-item .fuse-horizontal-navigation-item-icon {
+        display: none !important;
+    }
+}
+
+@media (max-width: 1365.98px) {
+    fuse-horizontal-navigation.menu-horizontal.menu-assinante {
+        @include menu-sem-icones;
+    }
+}
+
+@media (max-width: 1679.98px) {
+    fuse-horizontal-navigation.menu-horizontal.menu-assinante.menu-longo {
+        @include menu-sem-icones;
+    }
+}
+
 /* Item pai (ex.: Cadastros) destacado quando uma rota filha dele está ativa (classe `pai-ativo-item`, definida pelo modern.component só no pai ativo). */
 fuse-horizontal-navigation.menu-horizontal fuse-horizontal-navigation-branch-item {
     .fuse-horizontal-navigation-item-wrapper.pai-ativo-item {

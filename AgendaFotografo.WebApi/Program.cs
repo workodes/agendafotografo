@@ -110,8 +110,8 @@ builder.Services.AddRateLimiter(o =>
             QueueLimit = 0
         }));
 
-    // Assinatura (plano 32): por conta, não por IP
-    o.AddPolicy(Setup.PoliticaPrepararCliente, Setup.LimitePrepararCliente);
+    // Assinatura (planos 32 e 33): por conta, não por IP
+    o.AddPolicy(Setup.PoliticaAssinatura, Setup.LimiteAssinatura);
 });
 
 var app = builder.Build();
@@ -146,7 +146,7 @@ app.UseRouting();
 app.UseCors();
 app.UseAuthentication();
 app.UseAuthorization();
-// Depois da autenticação: a política PrepararCliente separa os contadores pela conta do usuário
+// Depois da autenticação: a política Assinatura separa os contadores pela conta do usuário
 app.UseRateLimiter();
 app.MapControllers();
 app.MapFallbackToFile("{*path:regex(^(?!api/).*$)}", "index.html");

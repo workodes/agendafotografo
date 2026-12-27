@@ -6,9 +6,10 @@ import { MatDividerModule } from '@angular/material/divider';
 import { MatIconModule } from '@angular/material/icon';
 import { MatMenuModule } from '@angular/material/menu';
 import { Router } from '@angular/router';
+import { PlanoModuloService } from 'app/core/services/plano-modulo.service';
 import { UsuarioService } from 'app/core/services/usuario.service';
 import { Usuario } from 'app/models/entities/Usuario';
-import { Subject, takeUntil } from 'rxjs';
+import { Subject, Subscription, takeUntil } from 'rxjs';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { FormsModule, ReactiveFormsModule, UntypedFormGroup, } from '@angular/forms';
@@ -59,6 +60,9 @@ export class UserComponent implements OnInit, OnDestroy {
     testeTexto: string | null = null;
     testeDica = '';
     testeAlerta = false;
+    private _testeEncerrado = false;
+    private _teste?: Subscription;
+
     /**
      * Constructor
      */
@@ -68,6 +72,7 @@ export class UserComponent implements OnInit, OnDestroy {
         private _router: Router,
         private _usuarioService: UsuarioService,
         private _auth: AuthService,
+        private _planoModulo: PlanoModuloService,
     ) {
     }
 
@@ -82,17 +87,39 @@ export class UserComponent implements OnInit, OnDestroy {
             }
             );
 
-        if (this._auth.getUserRole() === ROLE_NAMES.Assinante) {
-            this._auth.TesteGratis().pipe(takeUntil(this._unsubscribeAll)).subscribe({
-                next: (t: TesteGratis) => {
-                    this.testeTexto = textoTesteCabecalho(t.DiasRestantes);
-                    this.testeAlerta = testeEmAlerta(t.DiasRestantes);
-                    this.testeDica = t.ASS_TESTE_ATE ? `Até ${formatarData(t.ASS_TESTE_ATE)}` : '';
-                    this._changeDetectorRef.markForCheck();
-                },
-                error: () => { /* sem aviso */ },
-            });
+        this.carregarTeste();
+    }
+
+    /** Ao montar e a cada abertura do menu: quem acabou de assinar deixa de ver o aviso sem F5. */
+    carregarTeste(): void {
+        if (this._auth.getUserRole() !== ROLE_NAMES.Assinante) {
+            return;
         }
+        this._teste?.unsubscribe();
+        this._teste = this._auth.TesteGratis().pipe(takeUntil(this._unsubscribeAll)).subscribe({
+            next: (t: TesteGratis) => {
+                this.testeTexto = textoTesteCabecalho(t.DiasRestantes);
+                this.testeAlerta = testeEmAlerta(t.DiasRestantes);
+                this.testeDica = t.ASS_TESTE_ATE ? `Até ${formatarData(t.ASS_TESTE_ATE)}` : '';
+                this._testeEncerrado = t.DiasRestantes != null && t.DiasRestantes <= 0;
+                this._changeDetectorRef.markForCheck();
+            },
+            error: () => { /* mantém o que já mostrava */ },
+        });
+    }
+
+    /** "Minha assinatura" (plano 33): só o Assinante e só com o pagamento configurado no servidor. */
+    get assinaturaVisivel(): boolean {
+        return this._auth.getUserRole() === ROLE_NAMES.Assinante && this._planoModulo.pagamentoDisponivel();
+    }
+
+    /** Teste encerrado e sem assinatura: o aviso leva à tela de assinar. */
+    get testeLevaAssinatura(): boolean {
+        return this._testeEncerrado && this.assinaturaVisivel;
+    }
+
+    abrirAssinatura(): void {
+        this._router.navigateByUrl('/assinante/assinatura');
     }
 
     /**

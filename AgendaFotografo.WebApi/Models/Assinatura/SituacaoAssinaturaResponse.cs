@@ -1,15 +1,31 @@
+using AgendaFotografo.Domain.Enums;
+
 namespace AgendaFotografo.WebApi.Models.Assinatura;
 
-/// <summary>Resposta de <c>GET Assinatura/Situacao</c> (plano 32). Nomes C# exatos no JSON.</summary>
+/// <summary>Resposta de <c>GET Assinatura/Situacao</c> e <c>POST Assinatura/Conferir</c> (planos 32 e 33). Nomes C# exatos no JSON.</summary>
 public class SituacaoAssinaturaResponse
 {
     public bool Disponivel { get; set; }
 
     /// <summary>Motivo, quando não disponível.</summary>
     public string? Mensagem { get; set; }
+
+    /// <summary>Do plano atual; com assinatura Ativa, o contratado.</summary>
     public string? PlanoNome { get; set; }
     public decimal PlanoValor { get; set; }
 
     /// <summary>Conta sem CPF/CNPJ.</summary>
     public bool PrecisaDocumento { get; set; }
+
+    /// <summary>Conta sem telefone. O número nunca sai na resposta.</summary>
+    public bool PrecisaTelefone { get; set; }
+
+    /// <summary>Falso só quando há um Checkout aberto que pode ser reaproveitado.</summary>
+    public bool PrecisaEndereco { get; set; }
+
+    /// <summary>Número do enum; nulo = nunca assinou.</summary>
+    public StatusAssinatura? Status { get; set; }
+
+    /// <summary>Calculada; com assinatura Ativa, a contratada. Sai como "AAAA-MM-DD".</summary>
+    public DateOnly? PrimeiraCobranca { get; set; }
 }

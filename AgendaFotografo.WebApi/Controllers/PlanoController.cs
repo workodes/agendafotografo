@@ -18,7 +18,7 @@ namespace AgendaFotografo.WebApi.Controllers;
 
 /// <summary>
 /// Planos (plano 24; back-office, só Admin). Cada plano libera módulos inteiros (<c>PLANOMODULOS</c>, linha presente = liberado), sem limite de
-/// quantidade e sem cobrança. Plano com assinantes não é excluído, só inativado; o plano do autocadastro ("Organizador completo") não pode
+/// quantidade e sem cobrança. Plano com assinantes, ou que já teve assinaturas (plano 33), não é excluído, só inativado; o plano do autocadastro ("Organizador completo") não pode
 /// ser excluído nem inativado e sempre aparece na vitrine (plano 26). O plano Gratuito (plano 26) também não pode ser excluído nem inativado,
 /// tem sempre valor 0 e tipo Individual (plano 27). Os módulos marcados no Gratuito (plano 27) aparecem no menu da conta com cadeado, sem
 /// liberar o uso (só gravam e sincronizam como nos outros planos). Mudança de módulos ou de nome invalida o <see cref="PlanoModulosCache"/> depois do commit. Logs só com
@@ -53,6 +53,7 @@ public class PlanoController(
     private const string MsgNaoEncontrado = "Plano não encontrado";
     private const string MsgNomeDuplicado = "Já existe um plano com este nome.";
     private const string MsgComAssinantes = "Este plano tem assinantes. Inative-o em vez de excluir.";
+    private const string MsgComAssinaturas = "Este plano já teve assinaturas. Inative-o em vez de excluir.";
     private const string MsgAutocadastroExcluir = "Este é o plano do autocadastro e não pode ser excluído.";
     private const string MsgAutocadastroInativar = "Este é o plano do autocadastro e não pode ser inativado.";
     private const string MsgAutocadastroVitrine = "O plano do autocadastro sempre aparece na vitrine.";
@@ -362,7 +363,7 @@ public class PlanoController(
     public Task<IActionResult> Ativar(Guid id, CancellationToken cancellationToken)
         => AlterarSituacaoAsync(id, true, cancellationToken);
 
-    /// <summary>Exclui o plano e os módulos dele numa transação. Plano com assinantes, do autocadastro ou Gratuito = 400.</summary>
+    /// <summary>Exclui o plano e os módulos dele numa transação. Plano com assinantes, com assinaturas (plano 33), do autocadastro ou Gratuito = 400.</summary>
     [HttpDelete]
     public async Task<IActionResult> Excluir(Guid id, CancellationToken cancellationToken)
     {
@@ -383,6 +384,8 @@ public class PlanoController(
 
             if (await _db.Assinantes.AnyAsync(a => a.ASS_PLANO_ID == plano.Id, cancellationToken))
                 throw new Exception(MsgComAssinantes);
+            if (await _db.Assinaturas.AnyAsync(a => a.ASN_PLANO_ID == plano.Id, cancellationToken))
+                throw new Exception(MsgComAssinaturas);
 
             var modulos = await _db.PlanoModulos.Where(x => x.PLM_PLANO_ID == plano.Id).ToListAsync(cancellationToken);
             _db.PlanoModulos.RemoveRange(modulos);

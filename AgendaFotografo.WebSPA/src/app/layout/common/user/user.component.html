@@ -1,5 +1,5 @@
 <div class="w-12 h-12 flex items-center justify-center bg-card rounded-full overflow-hidden">
-    <button mat-icon-button class="flex items-center justify-center" [matMenuTriggerFor]="userActions" aria-label="Menu do usuário">
+    <button mat-icon-button class="flex items-center justify-center" [matMenuTriggerFor]="userActions" (menuOpened)="carregarTeste()" aria-label="Menu do usuário">
         <img *ngIf="this.logo" class="rounded-full" [src]="this.logo" alt="Logo"
             style="object-fit: scale-down; width: 100%; height: 100%; border-radius: 50%;">
         <mat-icon *ngIf="!this.logo" class="rounded-full" [svgIcon]="'heroicons_outline:user-circle'"
@@ -21,14 +21,19 @@
     </div>
 
     <div *ngIf="testeTexto" role="status" class="menu-usuario-teste" [class.menu-usuario-teste-alerta]="testeAlerta"
-        (click)="$event.stopPropagation()">
+        [class.cursor-pointer]="testeLevaAssinatura" (click)="testeLevaAssinatura ? abrirAssinatura() : $event.stopPropagation()">
         <mat-icon [svgIcon]="testeAlerta ? 'heroicons_outline:exclamation-triangle' : 'heroicons_outline:clock'"></mat-icon>
         <div class="flex flex-col min-w-0">
             <span class="font-semibold">{{testeTexto}}</span>
             <span *ngIf="testeDica" class="text-xs">{{testeDica}}</span>
+            <span *ngIf="testeLevaAssinatura" class="text-xs font-semibold underline">Ver minha assinatura</span>
         </div>
     </div>
 
+    <button *ngIf="assinaturaVisivel" mat-menu-item (click)="abrirAssinatura()">
+        <mat-icon [svgIcon]="'heroicons_outline:credit-card'"></mat-icon>
+        <span>Minha assinatura</span>
+    </button>
     <button *ngIf="usuario?.TemSenha !== false" mat-menu-item (click)="alterarSenha()">
         <mat-icon [svgIcon]="'heroicons_outline:key'"></mat-icon>
         <span>Alterar senha</span>

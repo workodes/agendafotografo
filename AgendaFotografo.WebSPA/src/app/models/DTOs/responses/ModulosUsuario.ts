@@ -6,4 +6,6 @@ export class ModulosUsuario {
     Modulos: number[];
     /** Plano 30: TipoPlano (1 Individual, 2 Organizador); null = Admin/Fotografo (não chamam este endpoint). */
     PlanoTipo?: number | null;
+    /** Plano 33: o pagamento está configurado no servidor. */
+    PagamentoDisponivel?: boolean;
 }

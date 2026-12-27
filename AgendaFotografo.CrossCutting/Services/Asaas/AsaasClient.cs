@@ -20,7 +20,7 @@ public class AsaasClient(HttpClient http, AsaasSettings settings, ILogger<AsaasC
     public static readonly TimeSpan TempoLimite = TimeSpan.FromSeconds(60);
     public static readonly TimeSpan TempoLimiteVerificacao = TimeSpan.FromSeconds(10);
 
-    /// <summary>Limite de cada chamada de cliente (plano 32), já com a leitura do corpo. Sem repetição automática.</summary>
+    /// <summary>Limite de cada chamada de cliente (plano 32), de Checkout e de assinatura (plano 33), já com a leitura do corpo. Sem repetição automática.</summary>
     public TimeSpan TempoLimiteCliente { get; init; } = TimeSpan.FromSeconds(15);
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
@@ -51,7 +51,7 @@ public class AsaasClient(HttpClient http, AsaasSettings settings, ILogger<AsaasC
     /// </summary>
     public async Task<IReadOnlyList<AsaasCliente>> BuscarClientesAsync(string externalReference, CancellationToken cancellationToken)
     {
-        var lista = await EnviarClienteAsync<AsaasClienteLista>(HttpMethod.Get,
+        var lista = await EnviarJsonAsync<AsaasClienteLista>(HttpMethod.Get,
             $"customers?externalReference={Uri.EscapeDataString(externalReference)}&limit=100", null, cancellationToken);
         return lista.Data ?? throw Falha(AsaasTipoErro.SemResposta, MsgRespostaIlegivel, null);
     }
@@ -59,7 +59,7 @@ public class AsaasClient(HttpClient http, AsaasSettings settings, ILogger<AsaasC
     /// <summary>Cria o cliente e devolve o código <c>cus_...</c>. <see cref="AsaasTipoErro.SemResposta"/> = pode ou não ter sido criado.</summary>
     public async Task<string> CriarClienteAsync(AsaasClienteDados dados, CancellationToken cancellationToken)
     {
-        var cliente = await EnviarClienteAsync<AsaasCliente>(HttpMethod.Post, "customers", dados, cancellationToken);
+        var cliente = await EnviarJsonAsync<AsaasCliente>(HttpMethod.Post, "customers", dados, cancellationToken);
         return ConferirCodigo(cliente.Id);
     }
 
@@ -72,7 +72,7 @@ public class AsaasClient(HttpClient http, AsaasSettings settings, ILogger<AsaasC
         AsaasCliente cliente;
         try
         {
-            cliente = await EnviarClienteAsync<AsaasCliente>(HttpMethod.Put, $"customers/{Uri.EscapeDataString(codigo)}", dados,
+            cliente = await EnviarJsonAsync<AsaasCliente>(HttpMethod.Put, $"customers/{Uri.EscapeDataString(codigo)}", dados,
                 cancellationToken);
         }
         catch (AsaasException ex) when (ex.Tipo == AsaasTipoErro.RequisicaoInvalida)
@@ -96,7 +96,7 @@ public class AsaasClient(HttpClient http, AsaasSettings settings, ILogger<AsaasC
         int? consulta;
         try
         {
-            var cliente = await EnviarClienteAsync<AsaasCliente>(HttpMethod.Get, $"customers/{Uri.EscapeDataString(codigo)}", null,
+            var cliente = await EnviarJsonAsync<AsaasCliente>(HttpMethod.Get, $"customers/{Uri.EscapeDataString(codigo)}", null,
                 cancellationToken);
             (inexistente, consulta) = (cliente.Deleted, (int)HttpStatusCode.OK);
         }
@@ -111,12 +111,84 @@ public class AsaasClient(HttpClient http, AsaasSettings settings, ILogger<AsaasC
             recusa.CodigoHttp) { CodigoConsulta = consulta };
     }
 
+    /// <summary>
+    /// Cria o Checkout (plano 33) e devolve o código e o link. Link ausente, longo demais ou fora do endereço do Asaas do ambiente em uso é
+    /// falha (<see cref="AsaasTipoErro.SemResposta"/>): nada deve ser gravado. Sem repetição: o Checkout perdido expira sozinho.
+    /// </summary>
+    public async Task<AsaasCheckout> CriarCheckoutAsync(AsaasCheckoutDados dados, CancellationToken cancellationToken)
+    {
+        var checkout = await EnviarJsonAsync<AsaasCheckout>(HttpMethod.Post, "checkouts", dados, cancellationToken);
+        ConferirCodigo(checkout.Id);
+        if (!LinkDoCheckoutValido(checkout.Link))
+            throw Falha(AsaasTipoErro.SemResposta, MsgRespostaIlegivel, null, "LinkInvalido");
+        return checkout;
+    }
+
+    /// <summary>
+    /// Cancela o Checkout (plano 33). Só termina sem exceção quando a resposta confirma que ele está fechado (<c>CANCELED</c> ou
+    /// <c>EXPIRED</c>); qualquer outra coisa é falha, e quem chama não pode considerar o Checkout encerrado.
+    /// </summary>
+    public async Task CancelarCheckoutAsync(string codigo, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(codigo);
+        var checkout = await EnviarJsonAsync<AsaasCheckout>(HttpMethod.Post, $"checkouts/{Uri.EscapeDataString(codigo)}/cancel",
+            new object(), cancellationToken);
+        if (checkout.Status is not ("CANCELED" or "EXPIRED"))
+            throw Falha(AsaasTipoErro.SemResposta, MsgRespostaIlegivel, null, "CancelamentoSemConfirmacao");
+    }
+
+    /// <summary>
+    /// Assinaturas do cliente, inclusive as removidas (plano 33). Lista incompleta (<c>hasMore</c>) é falha. Cliente inexistente no Asaas
+    /// devolve lista vazia, sem erro: vazia, sozinha, não prova que não há assinatura.
+    /// </summary>
+    public async Task<IReadOnlyList<AsaasAssinatura>> ListarAssinaturasAsync(string cliente, CancellationToken cancellationToken)
+    {
+        // Sem o filtro, viriam as assinaturas de todas as contas
+        ArgumentException.ThrowIfNullOrWhiteSpace(cliente);
+        var lista = await EnviarJsonAsync<AsaasAssinaturaLista>(HttpMethod.Get,
+            $"subscriptions?customer={Uri.EscapeDataString(cliente)}&includeDeleted=true&limit=100", null, cancellationToken);
+
+        if (lista.HasMore != false || lista.Data is null || lista.Data.Any(a => string.IsNullOrWhiteSpace(a?.Id) || a.Id.Length > 50))
+            throw Falha(AsaasTipoErro.SemResposta, MsgRespostaIlegivel, null, "ListaIncompleta");
+        return lista.Data;
+    }
+
+    /// <summary>
+    /// Uma assinatura pelo código (plano 33), inclusive a removida. 404 = <see cref="AsaasTipoErro.NaoEncontrado"/>.
+    /// </summary>
+    public async Task<AsaasAssinatura> ObterAssinaturaAsync(string codigo, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(codigo);
+        var assinatura = await EnviarJsonAsync<AsaasAssinatura>(HttpMethod.Get, $"subscriptions/{Uri.EscapeDataString(codigo)}", null,
+            cancellationToken);
+        ConferirCodigo(assinatura.Id);
+        return assinatura;
+    }
+
+    /// <summary>
+    /// Só <c>https</c>, na porta padrão, sem usuário e com o host exato do ambiente em uso. Espaço, barra invertida ou caractere fora do
+    /// ASCII recusam o link, porque o navegador pode lê-lo de outro jeito. 500 é o tamanho da coluna <c>ASN_CHECKOUT_LINK</c>.
+    /// </summary>
+    private bool LinkDoCheckoutValido(string? link)
+    {
+        if (link is null || link.Length > 500 || link.Any(c => c is <= ' ' or > '~' or '\\')) return false;
+        if (!link.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) return false;
+        if (!Uri.TryCreate(link, UriKind.Absolute, out var uri) || !uri.IsDefaultPort || uri.UserInfo.Length > 0) return false;
+
+        return _settings.Ambiente switch
+        {
+            AmbienteAsaas.Sandbox => uri.Host == "sandbox.asaas.com",
+            AmbienteAsaas.Producao => uri.Host is "asaas.com" or "www.asaas.com",
+            _ => false
+        };
+    }
+
     private string ConferirCodigo(string? codigo) =>
         !string.IsNullOrWhiteSpace(codigo) && codigo.Length <= 50
             ? codigo
             : throw Falha(AsaasTipoErro.SemResposta, MsgRespostaIlegivel, null);
 
-    private async Task<T> EnviarClienteAsync<T>(HttpMethod metodo, string caminho, object? corpo, CancellationToken cancellationToken)
+    private async Task<T> EnviarJsonAsync<T>(HttpMethod metodo, string caminho, object? corpo, CancellationToken cancellationToken)
         where T : class
     {
         using var conteudo = corpo is null

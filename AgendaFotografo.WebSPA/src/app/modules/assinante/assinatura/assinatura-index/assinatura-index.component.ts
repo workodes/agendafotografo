@@ -1,22 +1,58 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnDestroy, OnInit } from '@angular/core';
-import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { Component, ElementRef, HostListener, OnDestroy, OnInit } from '@angular/core';
+import { AbstractControl, FormBuilder, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { Title } from '@angular/platform-browser';
+import { ActivatedRoute, Router } from '@angular/router';
 import { NgxMaskDirective, provideNgxMask } from 'ngx-mask';
 import { Subscription } from 'rxjs';
+import { AssinarModel } from 'app/models/DTOs/requests/AssinarModel';
 import { SituacaoAssinatura } from 'app/models/DTOs/responses/SituacaoAssinatura';
 import { PaginaCabecalhoComponent } from 'app/modules/shared/components/pagina-cabecalho/pagina-cabecalho.component';
 import { AssinaturaService } from 'app/services/assinatura.service';
+import { desenharAbaPagamento, prepararLogo } from 'app/utils/aba-pagamento';
+import { avisoPrimeiraCobranca, estadoAssinatura, EstadoAssinatura, linkPagamentoSeguro, textoErroAssinatura } from 'app/utils/assinatura';
+import { formatarData, hojeIso } from 'app/utils/data-evento';
+import { rodandoComoApp } from 'app/layout/common/instalar-app/instalar-app.component';
 import { GenericValidator } from 'app/utils/GenericValidator';
-import { mensagemErro } from 'app/utils/mensagem-erro';
 import { formatarMoeda } from 'app/utils/moeda';
 
-// Minha assinatura (plano 32): prepara o cadastro de pagamento da conta. Nada é cobrado nesta etapa.
+// Só espaços vale como vazio (a API trata assim).
+function obrigatorio(control: AbstractControl): ValidationErrors | null {
+    return String(control.value ?? '').trim() ? null : { required: true };
+}
+
+function digitosEntre(minimo: number, maximo: number) {
+    return (control: AbstractControl): ValidationErrors | null => {
+        const n = String(control.value ?? '').replace(/\D/g, '').length;
+        return n === 0 || (n >= minimo && n <= maximo) ? null : { digitos: true };
+    };
+}
+
+const apenasDigitos = (v: string | null | undefined): string | null => (v ?? '').replace(/\D/g, '') || null;
+const texto = (v: string | null | undefined): string | null => (v ?? '').trim() || null;
+
+// Conferência automática enquanto a pessoa paga na outra aba. A API aceita 10 chamadas por minuto (Assinar + Conferir).
+const VIGIA_INTERVALO_MS = 15_000;
+const VIGIA_RAPIDA_MS = 5 * 60_000;
+// Depois da fase rápida, uma conferência por minuto, até o prazo da página de pagamento (60 min).
+const VIGIA_LENTA_MS = 60_000;
+const VIGIA_DURACAO_MS = 60 * 60_000;
+// Falhas seguidas até mostrar o erro na espera.
+const FALHAS_PARA_AVISAR = 3;
+const CONFERENCIA_MINIMO_MS = 5_000;
+
+type Retorno = 'sucesso' | 'cancelado' | 'expirado';
+type Campo = keyof AssinarModel;
+/** Uma coisa por vez: o plano, os dados que faltam e a espera do pagamento. */
+type Passo = 'resumo' | 'dados' | 'espera';
+
+// Minha assinatura (planos 32 e 33): leva à página de pagamento do Asaas e confere a volta. A tela nunca afirma que foi pago.
+// Telefone e endereço ficam só no formulário (em memória): nada vai para URL, storage ou console.
 @Component({
     standalone: true,
     selector: 'assinatura-index',
@@ -30,35 +66,109 @@ import { formatarMoeda } from 'app/utils/moeda';
 })
 export class AssinaturaIndexComponent implements OnInit, OnDestroy {
     readonly formatarMoeda = formatarMoeda;
-    // Começa desabilitado (fora da validação): só vale quando a conta não tem documento.
+    readonly formatarData = formatarData;
+    // Tudo começa desabilitado (fora da validação): `aplicar` habilita só o que a tela mostra.
     readonly form = this._fb.group({
         ASS_CPF_CNPJ: [{ value: '', disabled: true }, [Validators.required, GenericValidator.isValidCpfOrCnpj()]],
+        Telefone: [{ value: '', disabled: true }, [obrigatorio, digitosEntre(10, 11)]],
+        Cep: [{ value: '', disabled: true }, [obrigatorio, digitosEntre(8, 8)]],
+        Endereco: [{ value: '', disabled: true }, [obrigatorio, Validators.maxLength(200)]],
+        Numero: [{ value: '', disabled: true }, [obrigatorio, Validators.maxLength(10)]],
+        Complemento: [{ value: '', disabled: true }, [Validators.maxLength(100)]],
+        Bairro: [{ value: '', disabled: true }, [obrigatorio, Validators.maxLength(100)]],
     });
 
     situacao?: SituacaoAssinatura;
+    estado?: EstadoAssinatura;
+    passo: Passo = 'resumo';
     carregando = false;
     enviando = false;
     erroCarga = '';
-    erroEnvio = '';
-    sucesso = '';
+    erro = '';
+    /** Como a pessoa voltou do Asaas (lido uma vez da URL). */
+    retorno: Retorno | null = null;
+    /** Voltou do Asaas com o pagamento feito: a espera é pela confirmação, não pelo pagamento. */
+    voltouPago = false;
 
     private _consulta?: Subscription;
     private _envio?: Subscription;
+    private _silenciosa?: Subscription;
+    /** Aba do pagamento, só até receber o link. */
+    private _aba: Window | null = null;
+    private _vigia?: ReturnType<typeof setInterval>;
+    private _vigiaDesde = 0;
+    private _falhas = 0;
+    private _ultimaConferencia = 0;
 
     constructor(
         private _fb: FormBuilder,
         private _service: AssinaturaService,
         private _title: Title,
+        private _route: ActivatedRoute,
+        private _router: Router,
+        private _elemento: ElementRef<HTMLElement>,
     ) { }
+
+    /** Quando é a primeira cobrança. */
+    get aviso(): string {
+        return avisoPrimeiraCobranca(this.situacao?.PrimeiraCobranca ?? null);
+    }
+
+    get cobrancaHoje(): boolean {
+        return this.situacao?.PrimeiraCobranca?.slice(0, 10) === hojeIso();
+    }
+
+    /** Hoje o Asaas só confirma o cartão, mas a página dele fala em pagar. */
+    get soConfirmaCartao(): boolean {
+        return !!this.situacao?.PrimeiraCobranca && this.situacao.PrimeiraCobranca.slice(0, 10) > hojeIso();
+    }
+
+    /** Falta algum dado para abrir o pagamento. */
+    get faltamDados(): boolean {
+        return this.pedeContato || this.form.controls.ASS_CPF_CNPJ.enabled;
+    }
+
+    get pedeContato(): boolean {
+        return this.form.controls.Cep.enabled || this.form.controls.Telefone.enabled;
+    }
 
     ngOnInit(): void {
         this._title.setTitle('Minha assinatura');
+        void prepararLogo();
+        this.lerRetorno();
+        this.voltouPago = this.retorno === 'sucesso';
         this.carregar();
     }
 
     ngOnDestroy(): void {
-        this._consulta?.unsubscribe();
-        this._envio?.unsubscribe();
+        this.cancelarRequisicoes();
+        this.pararVigia();
+    }
+
+    // Voltou da aba do pagamento: confere sem precisar clicar.
+    @HostListener('window:focus')
+    @HostListener('document:visibilitychange')
+    aoVoltarParaAba(): void {
+        if (document.hidden) {
+            return;
+        }
+        this.conferirEmSilencio();
+        if (this.passo === 'espera') {
+            this.vigiar();
+        }
+    }
+
+    // Voltar pelo botão do navegador pode restaurar a página congelada (bfcache), com o botão ainda em "Aguarde".
+    @HostListener('window:pageshow', ['$event'])
+    aoMostrarPagina(evento: PageTransitionEvent): void {
+        if (!evento.persisted) {
+            return;
+        }
+        this.cancelarRequisicoes();
+        this.enviando = false;
+        this.erro = '';
+        this.passo = 'resumo';
+        this.carregar();
     }
 
     carregar(): void {
@@ -69,55 +179,224 @@ export class AssinaturaIndexComponent implements OnInit, OnDestroy {
             next: situacao => {
                 this.aplicar(situacao);
                 this.carregando = false;
+                if (this.voltouPago && (this.estado === 'nova' || this.estado === 'aguardando')) {
+                    this.esperar();
+                }
+                this.conferirEmSilencio();
             },
             error: error => {
-                this.erroCarga = mensagemErro(error, 'Não foi possível carregar sua assinatura.');
+                this.erroCarga = textoErroAssinatura(error, 'Não foi possível carregar sua assinatura.');
                 this.carregando = false;
             },
         });
     }
 
+    /** Botão do resumo: pede os dados que faltam ou vai direto ao pagamento. */
     continuar(): void {
-        // Enter no campo também passa por aqui: não envia duas vezes.
-        if (this.enviando || !this.situacao?.Disponivel) {
+        if (this.enviando) {
+            return;
+        }
+        this.erro = '';
+        this.retorno = null;
+        if (this.faltamDados) {
+            this.irPara('dados');
+        } else {
+            this.assinar();
+        }
+    }
+
+    voltar(): void {
+        this.erro = '';
+        this.irPara('resumo');
+    }
+
+    /** Abre a página de pagamento (a mesma, se ainda valer). */
+    assinar(): void {
+        // Enter num campo também passa por aqui: não envia duas vezes.
+        if (this.enviando || (this.estado !== 'nova' && this.estado !== 'aguardando')) {
             return;
         }
         if (this.form.invalid) {
             this.form.markAllAsTouched();
+            this._elemento.nativeElement.querySelector<HTMLElement>('input.ng-invalid')?.focus();
             return;
         }
 
-        const documento = this.situacao.PrecisaDocumento ? this.form.getRawValue().ASS_CPF_CNPJ : null;
+        this._silenciosa?.unsubscribe();
         this.enviando = true;
-        this.erroEnvio = '';
-        this._envio = this._service.PrepararCliente({ ASS_CPF_CNPJ: documento?.replace(/\D/g, '') || null }).subscribe({
+        this.erro = '';
+        this.voltouPago = false;
+        this.retorno = null;
+        this.abrirAba();
+        this._envio = this._service.Assinar(this.montarModelo()).subscribe({
             next: resposta => {
-                this.sucesso = resposta.Mensagem;
-                this.enviando = false;
+                const link = linkPagamentoSeguro(resposta?.Link);
+                if (!link) {
+                    this.fecharAba();
+                    this.erro = 'Não foi possível abrir a página de pagamento. Tente de novo em alguns minutos.';
+                    this.enviando = false;
+                    return;
+                }
+                const aba = this._aba;
+                this._aba = null;
+                if (!aba) {
+                    // Navegador bloqueou a aba (ou app instalado): mesma aba. Os botões seguem desativados até a página trocar.
+                    window.location.assign(link);
+                    return;
+                }
+                if (!aba.closed) {
+                    aba.location.replace(link);
+                }
+                this.esperar();
+                this.reconsultar();
             },
             error: error => {
-                this.erroEnvio = mensagemErro(error, 'Não foi possível preparar o pagamento agora. Tente de novo em alguns minutos.');
-                this.reconsultar();
+                this.fecharAba();
+                this.erro = textoErroAssinatura(error, 'Não foi possível abrir o pagamento agora. Tente de novo em alguns minutos.');
+                if (this.passo === 'espera') {
+                    this.passo = 'resumo';
+                }
+                if (error?.status === 400) {
+                    this.reconsultar(true);
+                } else {
+                    this.enviando = false;
+                }
             },
         });
     }
 
-    erroDocumento(): string {
-        const e = this.form.controls.ASS_CPF_CNPJ.errors;
-        if (!e) { return ''; }
-        if (e['required']) { return 'Informe o CPF ou CNPJ para continuar.'; }
-        if (e['mask']) { return 'CPF/CNPJ incompleto.'; }
-        return 'CPF/CNPJ inválido.';
+    mensagemCampo(campo: Campo): string {
+        const e = this.form.controls[campo].errors;
+        if (!e) {
+            return '';
+        }
+        switch (campo) {
+            case 'ASS_CPF_CNPJ':
+                return e['required'] ? 'Informe o CPF ou CNPJ para continuar.' : e['mask'] ? 'CPF/CNPJ incompleto.' : 'CPF/CNPJ inválido.';
+            case 'Telefone':
+                return e['required'] ? 'Informe o telefone com DDD.' : 'Telefone inválido (informe DDD + número).';
+            case 'Cep':
+                return e['required'] ? 'Informe o CEP.' : 'CEP inválido.';
+            case 'Endereco':
+                return e['required'] ? 'Informe o endereço.' : 'O endereço deve ter no máximo 200 caracteres.';
+            case 'Numero':
+                return e['required'] ? 'Informe o número (ou S/N).' : 'O número deve ter no máximo 10 caracteres.';
+            case 'Complemento':
+                return 'O complemento deve ter no máximo 100 caracteres.';
+            case 'Bairro':
+                return e['required'] ? 'Informe o bairro.' : 'O bairro deve ter no máximo 100 caracteres.';
+        }
     }
 
-    // Depois de um erro o documento pode já ter sido gravado: consulta de novo sem esconder a mensagem.
-    // O botão continua desativado até a resposta; se a consulta falhar, a tela fica como está.
-    private reconsultar(): void {
+    // A aba abre vazia já no clique: aberta só depois da resposta da API, o navegador a bloquearia.
+    private abrirAba(): void {
+        this._aba = rodandoComoApp() ? null : window.open('', '_blank');
+        if (this._aba) {
+            this._aba.opener = null;
+            desenharAbaPagamento(this._aba, this.situacao?.PlanoNome ?? '', `${formatarMoeda(this.situacao?.PlanoValor ?? 0)} por mês`);
+        }
+    }
+
+    private fecharAba(): void {
+        this._aba?.close();
+        this._aba = null;
+    }
+
+    // O botão clicado some na troca de passo: o foco vai para o título do novo passo.
+    private irPara(passo: Passo): void {
+        this.passo = passo;
+        setTimeout(() => this._elemento.nativeElement.querySelector<HTMLElement>('[data-foco]')?.focus());
+    }
+
+    private esperar(): void {
+        this.irPara('espera');
+        this._falhas = 0;
+        this.vigiar();
+    }
+
+    private vigiar(): void {
+        this._vigiaDesde = Date.now();
+        this._vigia ??= setInterval(() => {
+            const passou = Date.now() - this._vigiaDesde;
+            if (this.passo !== 'espera') {
+                this.pararVigia();
+            } else if (passou > VIGIA_DURACAO_MS) {
+                this.pararVigia();
+                this.passo = 'resumo';
+            } else if (!document.hidden && (passou <= VIGIA_RAPIDA_MS || Date.now() - this._ultimaConferencia >= VIGIA_LENTA_MS)) {
+                this.conferirEmSilencio();
+            }
+        }, VIGIA_INTERVALO_MS);
+    }
+
+    private pararVigia(): void {
+        clearInterval(this._vigia);
+        this._vigia = undefined;
+    }
+
+    // Confere no Asaas sem travar a tela. Na espera, o erro só aparece depois de algumas falhas seguidas.
+    private conferirEmSilencio(): void {
+        const falta = this.estado === 'aguardando' || this.passo === 'espera';
+        if (this.enviando || this.carregando || !falta || Date.now() - this._ultimaConferencia < CONFERENCIA_MINIMO_MS) {
+            return;
+        }
+        this._ultimaConferencia = Date.now();
+        this._silenciosa?.unsubscribe();
+        this._silenciosa = this._service.Conferir().subscribe({
+            next: situacao => {
+                this._falhas = 0;
+                this.erro = this.passo === 'espera' ? '' : this.erro;
+                this.aplicar(situacao);
+            },
+            error: error => {
+                this._falhas++;
+                if (this.passo === 'espera' && this._falhas >= FALHAS_PARA_AVISAR) {
+                    this.erro = textoErroAssinatura(error, 'Não foi possível conferir agora. Vamos continuar tentando.');
+                }
+            },
+        });
+    }
+
+    // Só vai o que está habilitado (na tela); o resto é nulo.
+    private montarModelo(): AssinarModel {
+        const v = this.form.value;
+        return {
+            ASS_CPF_CNPJ: apenasDigitos(v.ASS_CPF_CNPJ),
+            Telefone: apenasDigitos(v.Telefone),
+            Cep: apenasDigitos(v.Cep),
+            Endereco: texto(v.Endereco),
+            Numero: texto(v.Numero),
+            Complemento: texto(v.Complemento),
+            Bairro: texto(v.Bairro),
+        };
+    }
+
+    // O `retorno` só diz o que conferir e que mensagem mostrar; sai da URL depois de lido.
+    private lerRetorno(): void {
+        const valor = this._route.snapshot.queryParamMap.get('retorno');
+        if (valor === null) {
+            return;
+        }
+        this.retorno = valor === 'sucesso' || valor === 'cancelado' || valor === 'expirado' ? valor : null;
+        this._router.navigate([], {
+            relativeTo: this._route,
+            queryParams: { retorno: null },
+            queryParamsHandling: 'merge',
+            replaceUrl: true,
+        });
+    }
+
+    // Depois de um 400 a situação pode ter mudado (ex.: passou a precisar do endereço). O que foi digitado fica no formulário,
+    // a mensagem continua e os botões seguem desativados até a resposta.
+    private reconsultar(depoisDeErro = false): void {
         this._consulta?.unsubscribe();
         this._consulta = this._service.Situacao().subscribe({
             next: situacao => {
                 this.aplicar(situacao);
                 this.enviando = false;
+                if (depoisDeErro && this.faltamDados) {
+                    this.passo = 'dados';
+                }
             },
             error: () => (this.enviando = false),
         });
@@ -125,11 +404,42 @@ export class AssinaturaIndexComponent implements OnInit, OnDestroy {
 
     private aplicar(situacao: SituacaoAssinatura): void {
         this.situacao = situacao;
-        const campo = this.form.controls.ASS_CPF_CNPJ;
-        if (situacao.Disponivel && situacao.PrecisaDocumento) {
-            campo.enable();
-        } else {
-            campo.disable();
+        this.estado = estadoAssinatura(situacao);
+
+        // Já tem assinatura (ou não pode assinar): nada mais a pedir nem a esperar.
+        if (this.estado !== 'nova' && this.estado !== 'aguardando') {
+            this.passo = 'resumo';
+            this.retorno = null;
+            this.voltouPago = false;
+            if (this.estado === 'ativa') {
+                this.erro = '';
+            }
         }
+
+        const comFormulario = this.estado === 'nova' || this.estado === 'aguardando';
+        const endereco = comFormulario && situacao.PrecisaEndereco;
+        this.habilitar('ASS_CPF_CNPJ', comFormulario && situacao.PrecisaDocumento);
+        // Aguardando sem precisar de outro pagamento: não pede telefone nem endereço.
+        this.habilitar('Telefone', comFormulario && situacao.PrecisaTelefone && (this.estado === 'nova' || endereco));
+        for (const campo of ['Cep', 'Endereco', 'Numero', 'Complemento', 'Bairro'] as const) {
+            this.habilitar(campo, endereco);
+        }
+    }
+
+    // Desabilitar não apaga o valor digitado.
+    private habilitar(campo: Campo, sim: boolean): void {
+        const controle = this.form.controls[campo];
+        if (sim && controle.disabled) {
+            controle.enable();
+        } else if (!sim && controle.enabled) {
+            controle.disable();
+        }
+    }
+
+    private cancelarRequisicoes(): void {
+        this._consulta?.unsubscribe();
+        this._envio?.unsubscribe();
+        this._silenciosa?.unsubscribe();
+        this.fecharAba();
     }
 }

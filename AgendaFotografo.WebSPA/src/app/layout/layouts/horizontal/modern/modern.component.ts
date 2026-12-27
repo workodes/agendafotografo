@@ -34,9 +34,10 @@ import { Subject, filter, takeUntil } from 'rxjs';
 })
 export class ModernLayoutComponent implements OnInit, OnDestroy
 {
-    isScreenSmall: boolean;
+    telaMd: boolean;
     /** A partir de `lg` a busca vira uma caixa no cabeçalho; abaixo disso é só o ícone (barra sobre o cabeçalho). */
-    isScreenLarge: boolean;
+    telaLg: boolean;
+    telaXl: boolean;
     /** Assistente com IA: chat ligado na API (status). Só aparece para o Assinante com o módulo Assistente (getter assistenteVisivel). */
     private _chatLigado = false;
     navigation: Navigation = { horizontal: [] };
@@ -125,8 +126,9 @@ export class ModernLayoutComponent implements OnInit, OnDestroy
             .subscribe(({matchingAliases}) =>
             {
                 // Check if the screen is small
-                this.isScreenSmall = !matchingAliases.includes('md');
-                this.isScreenLarge = matchingAliases.includes('lg');
+                this.telaMd = matchingAliases.includes('md');
+                this.telaLg = matchingAliases.includes('lg');
+                this.telaXl = matchingAliases.includes('xl');
             });
     }
 
@@ -167,6 +169,21 @@ export class ModernLayoutComponent implements OnInit, OnDestroy
         if (nav?.opened) {
             nav.close();
         }
+    }
+
+    /** Menu com mais de 6 itens (Organizador): não cabe numa linha com ícones e campo de busca em telas médias. */
+    get menuLongo(): boolean {
+        return this._menuOriginal.length > 6;
+    }
+
+    /** Menu em gaveta: abaixo de `md`; com o menu longo, abaixo de `lg`. */
+    get isScreenSmall(): boolean {
+        return !this.telaMd || (this.menuLongo && !this.telaLg);
+    }
+
+    /** Busca como campo: a partir de `lg`; com o menu longo, a partir de `xl` (antes disso, só o ícone). */
+    get buscaEmCampo(): boolean {
+        return this.menuLongo ? this.telaXl : this.telaLg;
     }
 
     /** Rota da tela inicial da role logada (link real do logo). */

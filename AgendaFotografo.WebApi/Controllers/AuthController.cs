@@ -1,6 +1,7 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
+using AgendaFotografo.CrossCutting.Services.Asaas;
 using AgendaFotografo.CrossCutting.Services.Google;
 using AgendaFotografo.Domain.Constants;
 using AgendaFotografo.Domain.Entities;
@@ -30,9 +31,11 @@ public class AuthController(UserManager<Usuario> userManager, IConfiguration con
     GoogleSettings googleSettings, IGoogleTokenValidador googleValidador,
     EmailsConta emailsConta, CodigoEmail codigos, FilaPedidoNovaSenha filaPedidoNovaSenha,
     ModulosAcesso modulosAcesso,
+    AsaasSettings asaasSettings,
     ILogger<AuthController> logger) : AgendaFotografoController
 {
     private readonly ModulosAcesso _modulosAcesso = modulosAcesso;
+    private readonly AsaasSettings _asaasSettings = asaasSettings;
     private readonly AssinanteCadastro _cadastro = cadastro;
     private readonly AssinanteEscopo _assinanteEscopo = assinanteEscopo;
     private readonly FotografoEscopo _fotografoEscopo = fotografoEscopo;
@@ -146,6 +149,7 @@ public class AuthController(UserManager<Usuario> userManager, IConfiguration con
             PlanoNome = planoNome,
             Modulos = modulos,
             PlanoTipo = planoTipo,
+            PagamentoDisponivel = role == RoleNames.Assinante && _asaasSettings.Ambiente is not null,
             TemSenha = await _userManager.HasPasswordAsync(usuario)
         };
     }
@@ -342,7 +346,8 @@ public class AuthController(UserManager<Usuario> userManager, IConfiguration con
             {
                 PlanoNome = acesso.PlanoNome,
                 Modulos = [.. acesso.Modulos.OrderBy(m => m)],
-                PlanoTipo = acesso.Tipo
+                PlanoTipo = acesso.Tipo,
+                PagamentoDisponivel = _asaasSettings.Ambiente is not null
             });
         }
         catch (Exception ex)
@@ -351,7 +356,10 @@ public class AuthController(UserManager<Usuario> userManager, IConfiguration con
         }
     }
 
-    /// <summary>Dias restantes do teste grátis do assinante logado (o cabeçalho do SPA chama uma vez ao montar).</summary>
+    /// <summary>
+    /// Dias restantes do teste grátis do assinante logado (menu do usuário no SPA). Quem já tem assinatura no Asaas (plano 33) recebe nulo:
+    /// o aviso de teste não vale mais. Com o pagamento desligado, <c>ASSINATURAS</c> não é lida.
+    /// </summary>
     [Authorize(Roles = $"{RoleNames.Assinante},{RoleNames.Fotografo}")]
     [HttpGet]
     public async Task<IActionResult> TesteGratis(CancellationToken cancellationToken)
@@ -369,6 +377,11 @@ public class AuthController(UserManager<Usuario> userManager, IConfiguration con
             var assinanteId = await _assinanteEscopo.ObterAssinanteIdAsync(cancellationToken);
             var testeAte = await _db.Assinantes.AsNoTracking().Where(a => a.Id == assinanteId)
                 .Select(a => a.ASS_TESTE_ATE).FirstOrDefaultAsync(cancellationToken);
+
+            if (testeAte is not null && _asaasSettings.Ambiente is { } ambiente
+                && await _db.Assinaturas.AsNoTracking().AnyAsync(a => a.ASN_ASSINANTE_ID == assinanteId && a.ASN_AMBIENTE == (int)ambiente
+                    && (a.ASN_STATUS == StatusAssinatura.Ativa || a.ASN_STATUS == StatusAssinatura.Atrasada), cancellationToken))
+                testeAte = null;
 
             MarcarSemCache();
             return Ok(new TesteGratisResponse

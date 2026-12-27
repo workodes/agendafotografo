@@ -21,6 +21,13 @@ public static class TesteGratis
     /// </summary>
     public static bool PlanoTemTeste(Guid planoId, decimal valor) => valor > 0 && planoId != PlanosPadrao.GratuitoId;
 
+    /// <summary>
+    /// Primeira cobrança da assinatura (plano 33): teste valendo (inclusive no último dia) = o dia seguinte ao fim; teste vencido = hoje;
+    /// nulo = conta sem prazo, que não assina.
+    /// </summary>
+    public static DateOnly? PrimeiraCobranca(DateOnly? testeAte, DateOnly hoje)
+        => testeAte is null ? null : testeAte.Value >= hoje ? testeAte.Value.AddDays(1) : hoje;
+
     /// <summary>Último dia do teste: hoje + (dias - 1).</summary>
     public static DateOnly CalcularTesteAte(DateOnly hoje, int dias) => hoje.AddDays(dias - 1);
 

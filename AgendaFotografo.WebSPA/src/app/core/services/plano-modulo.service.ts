@@ -32,6 +32,7 @@ export class PlanoModuloService {
     private readonly _modulos = signal<number[] | null>(null);
     private readonly _planoNome = signal<string | null>(null);
     private readonly _planoTipo = signal<number | null>(null);
+    private readonly _pagamentoDisponivel = signal(false);
     private readonly _alterado = new Subject<void>();
     private _carregadoNestaPagina = false;
     private _carga$: Observable<void> | null = null;
@@ -41,7 +42,9 @@ export class PlanoModuloService {
     readonly planoNome = this._planoNome.asReadonly();
     /** Plano 30: tipo do plano (TipoPlano; null = Admin, Fotógrafo ou sessão sem a informação, tratado como Organizador). */
     readonly planoTipo = this._planoTipo.asReadonly();
-    /** Emite quando a lista de módulos ou o tipo do plano muda (o menu é remontado). */
+    /** Plano 33: o pagamento está configurado no servidor (item "Minha assinatura"). Sem a informação = false. */
+    readonly pagamentoDisponivel = this._pagamentoDisponivel.asReadonly();
+    /** Emite quando a lista de módulos, o tipo do plano ou o pagamento mudam (o menu é remontado). */
     readonly alterado$ = this._alterado.asObservable();
 
     constructor() {
@@ -60,19 +63,21 @@ export class PlanoModuloService {
     }
 
     /**
-     * Grava os módulos e o tipo do plano (login ou `Auth/Modulos`). `persistir` atualiza localStorage['usuario'] (o login já grava o usuário inteiro).
+     * Grava os módulos, o tipo do plano e a disponibilidade do pagamento (login ou `Auth/Modulos`). `persistir` atualiza localStorage['usuario'] (o login já grava o usuário inteiro).
      * Depois do login a lista é a mais nova: não precisa recarregar nesta página.
      */
-    Definir(planoNome: string | null, modulos: number[] | null, planoTipo: number | null = null, persistir = true): void {
+    Definir(planoNome: string | null, modulos: number[] | null, planoTipo: number | null = null, pagamentoDisponivel = false, persistir = true): void {
         const nova = modulos ? [...modulos].sort((a, b) => a - b) : null;
         const tipo = planoTipo ?? null;
-        const mudou = !iguais(this._modulos(), nova) || this._planoTipo() !== tipo;
+        const mudou = !iguais(this._modulos(), nova) || this._planoTipo() !== tipo
+            || this._pagamentoDisponivel() !== pagamentoDisponivel;
         this._modulos.set(nova);
         this._planoNome.set(planoNome ?? null);
         this._planoTipo.set(tipo);
+        this._pagamentoDisponivel.set(pagamentoDisponivel);
         this._carregadoNestaPagina = true;
         if (persistir) {
-            this.guardar(planoNome ?? null, nova, tipo);
+            this.guardar(planoNome ?? null, nova, tipo, pagamentoDisponivel);
         }
         if (mudou) {
             this._alterado.next();
@@ -83,7 +88,7 @@ export class PlanoModuloService {
     Carregar(): Observable<void> {
         if (!this._carga$) {
             this._carga$ = this._httpClient.get<ModulosUsuario>(environment.Auth.modulos).pipe(
-                tap(r => this.Definir(r?.PlanoNome ?? null, r?.Modulos ?? [], r?.PlanoTipo ?? null)),
+                tap(r => this.Definir(r?.PlanoNome ?? null, r?.Modulos ?? [], r?.PlanoTipo ?? null, r?.PagamentoDisponivel === true)),
                 map(() => undefined),
                 // Falhou: mantém o que já se sabia (ou sem filtro); a API barra de qualquer forma.
                 catchError(() => of(undefined)),
@@ -104,10 +109,11 @@ export class PlanoModuloService {
 
     /** Sign-out: nada do plano sobra para o próximo login. */
     Limpar(): void {
-        const mudou = this._modulos() !== null || this._planoTipo() !== null;
+        const mudou = this._modulos() !== null || this._planoTipo() !== null || this._pagamentoDisponivel();
         this._modulos.set(null);
         this._planoNome.set(null);
         this._planoTipo.set(null);
+        this._pagamentoDisponivel.set(false);
         this._carregadoNestaPagina = false;
         this._carga$ = null;
         if (mudou) {
@@ -175,19 +181,20 @@ export class PlanoModuloService {
             this._modulos.set(Array.isArray(usuario?.Modulos) ? usuario!.Modulos! : null);
             this._planoNome.set(usuario?.PlanoNome ?? null);
             this._planoTipo.set(usuario?.PlanoTipo ?? null);
+            this._pagamentoDisponivel.set(usuario?.PagamentoDisponivel === true);
         } catch {
             this._modulos.set(null);
             this._planoTipo.set(null);
         }
     }
 
-    private guardar(planoNome: string | null, modulos: number[] | null, planoTipo: number | null): void {
+    private guardar(planoNome: string | null, modulos: number[] | null, planoTipo: number | null, pagamentoDisponivel: boolean): void {
         const salvo = localStorage.getItem('usuario');
         if (!salvo) {
             return;
         }
         try {
-            const usuario: Usuario = { ...JSON.parse(salvo), PlanoNome: planoNome, Modulos: modulos, PlanoTipo: planoTipo };
+            const usuario: Usuario = { ...JSON.parse(salvo), PlanoNome: planoNome, Modulos: modulos, PlanoTipo: planoTipo, PagamentoDisponivel: pagamentoDisponivel };
             localStorage.setItem('usuario', JSON.stringify(usuario));
         } catch {
             /* usuário guardado ilegível: o check() já trata */

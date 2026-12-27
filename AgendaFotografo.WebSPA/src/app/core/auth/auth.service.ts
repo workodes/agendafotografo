@@ -246,9 +246,11 @@ export class AuthService {
             Modulos: Array.isArray(response.Modulos) ? response.Modulos : null,
             // Plano 30: tipo do plano (Individual não vê equipe, organizador, escala etc.).
             PlanoTipo: response.PlanoTipo ?? null,
+            // Plano 33: item "Minha assinatura" no menu.
+            PagamentoDisponivel: response.PagamentoDisponivel === true,
         };
         localStorage.setItem('usuario', JSON.stringify(usuario));
-        this.planoModulo.Definir(usuario.PlanoNome ?? null, usuario.Modulos ?? null, usuario.PlanoTipo ?? null, false);
+        this.planoModulo.Definir(usuario.PlanoNome ?? null, usuario.Modulos ?? null, usuario.PlanoTipo ?? null, usuario.PagamentoDisponivel, false);
 
         this._authenticated = true;
         this.userService.usuario = usuario;

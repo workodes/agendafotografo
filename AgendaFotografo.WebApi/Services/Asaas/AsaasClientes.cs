@@ -19,9 +19,26 @@ public enum ResultadoFichaAsaas
     ClienteInexistente
 }
 
+/// <summary>Endereço digitado ao assinar (plano 33), já normalizado. Só existe durante a requisição: nunca gravar nem logar.</summary>
+public class EnderecoAsaas
+{
+    public required string Cep { get; init; }
+    public required string Endereco { get; init; }
+    public required string Numero { get; init; }
+    public string Complemento { get; init; } = string.Empty;
+    public required string Bairro { get; init; }
+}
+
+/// <summary>Telefone (só dígitos) e endereço opcionais a repassar ao cliente do Asaas. Nunca gravar nem logar.</summary>
+public class ContatoAsaas
+{
+    public string? Telefone { get; init; }
+    public EnderecoAsaas? Endereco { get; init; }
+}
+
 /// <summary>
-/// Cadastro da conta como cliente no Asaas (plano 32). Ponto único para obter o código: ninguém usa a coluna direto, porque o código só vale
-/// no ambiente em que foi gravado. Tudo roda dentro da trava da conta e <b>nenhuma transação do banco fica aberta durante chamada ao Asaas</b>.
+/// Cadastro da conta como cliente no Asaas (plano 32). Ponto único para obter o código: o código só vale no ambiente em que foi gravado (quem
+/// só lê a coluna confere o ambiente). Tudo que chama o Asaas roda dentro da trava da conta e <b>nenhuma transação do banco fica aberta durante chamada ao Asaas</b>.
 /// Log só com <c>AssinanteId</c>, operação, tipo do erro e código HTTP: nunca nome, documento, e-mail, telefone ou corpo. A mensagem de uma
 /// <see cref="AsaasException"/> pode trazer a <c>description</c> do Asaas: não passar a exceção ao log.
 /// </summary>
@@ -45,14 +62,15 @@ public class AsaasClientes(
         string Nome, string Email, string? Telefone, string? Documento, string? Cliente, int? Ambiente, decimal PlanoValor);
 
     /// <summary>
-    /// Garante que a conta tem um cliente no Asaas, no ambiente em uso. <paramref name="documentoInformado"/> só é gravado se a conta não tiver
-    /// documento. Erro de regra = <c>Exception</c> com o texto pronto; erro do Asaas = <see cref="AsaasException"/>.
+    /// Garante que a conta tem um cliente no Asaas, no ambiente em uso, e devolve o código. <b>Quem chama já está com a trava da conta</b>.
+    /// <paramref name="documentoInformado"/> só é gravado se a conta não tiver documento; telefone e endereço de <paramref name="contato"/>
+    /// são opcionais e só repassados ao Asaas. Qualquer falha interrompe: erro de regra = <c>Exception</c> com o texto pronto; erro do Asaas
+    /// = <see cref="AsaasException"/>.
     /// </summary>
-    public async Task GarantirAsync(Guid assinanteId, string? documentoInformado, CancellationToken cancellationToken)
+    public async Task<string> GarantirDentroDaTravaAsync(Guid assinanteId, string? documentoInformado, ContatoAsaas? contato,
+        CancellationToken cancellationToken)
     {
         if (settings.Ambiente is not { } ambiente) throw new Exception(MsgIndisponivel);
-
-        using var trava = await travas.EntrarAsync(assinanteId, cancellationToken) ?? throw new Exception(MsgEmPreparo);
 
         // 1. Conta e plano lidos já dentro da trava
         var conta = await LerContaAsync(assinanteId, cancellationToken);
@@ -60,7 +78,7 @@ public class AsaasClientes(
 
         // 2. Documento (transação curta, encerrada antes de chamar o Asaas)
         var documento = await ResolverDocumentoAsync(assinanteId, conta.Documento, documentoInformado, cancellationToken);
-        var dados = MontarDados(assinanteId, conta, documento);
+        var dados = MontarDados(assinanteId, conta, documento, contato);
 
         // Códigos que o Asaas já disse não existirem: a busca não pode voltar a adotá-los, mesmo que os devolva sem "deleted"
         var inexistentes = new HashSet<string>(StringComparer.Ordinal);
@@ -68,7 +86,7 @@ public class AsaasClientes(
         // 3. Já tem código neste ambiente: só atualiza
         if (conta.Cliente is { Length: > 0 } && conta.Ambiente == (int)ambiente)
         {
-            if (await TentarAtualizarAsync(assinanteId, conta.Cliente, dados, cancellationToken)) return;
+            if (await TentarAtualizarAsync(assinanteId, conta.Cliente, dados, cancellationToken)) return conta.Cliente;
             inexistentes.Add(conta.Cliente);
         }
 
@@ -80,6 +98,7 @@ public class AsaasClientes(
 
         // 6. Grava. Se falhar, o próximo clique recupera o cliente pela busca
         await GravarCodigoAsync(assinanteId, codigo, ambiente);
+        return codigo;
     }
 
     /// <summary>
@@ -138,7 +157,7 @@ public class AsaasClientes(
         }
 
         if (string.IsNullOrWhiteSpace(informado)) throw new Exception(MsgFaltaDocumento);
-        var erro = ValidationHelper.ValidateModel(new PrepararClienteModel { ASS_CPF_CNPJ = informado }, new PrepararClienteValidator());
+        var erro = ValidationHelper.ValidateModel(new AssinarModel { ASS_CPF_CNPJ = informado }, new AssinarValidator());
         if (erro is not null) throw new Exception(erro);
 
         int linhas;
@@ -175,18 +194,32 @@ public class AsaasClientes(
         return digitos!;
     }
 
-    private static AsaasClienteDados MontarDados(Guid assinanteId, Conta conta, string? documento) => new()
-    {
-        Name = conta.Nome,
-        CpfCnpj = string.IsNullOrWhiteSpace(documento) ? null : documento,
-        Email = conta.Email,
-        MobilePhone = conta.Telefone is { Length: 11 } ? conta.Telefone : null,
-        ExternalReference = assinanteId.ToString()
-    };
+    /// <summary>Telefone com DDD (10 ou 11 dígitos), só dígitos; nulo se vazio ou em outro formato.</summary>
+    public static string? TelefoneComDdd(string? telefone) =>
+        AssinanteCadastro.SomenteDigitosOuNulo(telefone) is { Length: 10 or 11 } digitos ? digitos : null;
 
-    /// <summary>
-    /// Falso = o cliente não existe mais (404 ou excluído). Outra falha mantém o código e conta como sucesso: a próxima vez atualiza de novo.
-    /// </summary>
+    private static AsaasClienteDados MontarDados(Guid assinanteId, Conta conta, string? documento, ContatoAsaas? contato = null)
+    {
+        // O telefone da conta vale; o digitado só quando a conta não tem
+        var telefone = TelefoneComDdd(conta.Telefone) ?? TelefoneComDdd(contato?.Telefone);
+        var endereco = contato?.Endereco;
+        return new AsaasClienteDados
+        {
+            Name = conta.Nome,
+            CpfCnpj = string.IsNullOrWhiteSpace(documento) ? null : documento,
+            Email = conta.Email,
+            MobilePhone = telefone is { Length: 11 } ? telefone : null,
+            Phone = telefone is { Length: 10 } ? telefone : null,
+            ExternalReference = assinanteId.ToString(),
+            PostalCode = endereco?.Cep,
+            Address = endereco?.Endereco,
+            AddressNumber = endereco?.Numero,
+            Complement = endereco?.Complemento,
+            Province = endereco?.Bairro
+        };
+    }
+
+    /// <summary>Falso = o cliente não existe mais (404 ou excluído). Qualquer outra falha sobe.</summary>
     private async Task<bool> TentarAtualizarAsync(
         Guid assinanteId, string codigo, AsaasClienteDados dados, CancellationToken cancellationToken)
     {
@@ -198,7 +231,8 @@ public class AsaasClientes(
         catch (AsaasException ex)
         {
             Registrar(assinanteId, "Atualizar", ex);
-            return ex.Tipo != AsaasTipoErro.NaoEncontrado;
+            if (ex.Tipo == AsaasTipoErro.NaoEncontrado) return false;
+            throw;
         }
     }
 

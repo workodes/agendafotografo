@@ -41,12 +41,13 @@ namespace AgendaFotografo.WebApi;
 public static class Setup
 {
     /// <summary>
-    /// Política de rate limit do <c>Assinatura/PrepararCliente</c> (plano 32): 10 requisições por minuto por conta (usuário autenticado,
+    /// Política de rate limit do <c>Assinatura/Assinar</c> e <c>Assinatura/Conferir</c> (planos 32 e 33), que dividem o mesmo contador: 10
+    /// requisições por minuto por conta (usuário autenticado,
     /// nunca o IP). Exige o <c>UseRateLimiter</c> depois da autenticação e da autorização.
     /// </summary>
-    public const string PoliticaPrepararCliente = "PrepararCliente";
+    public const string PoliticaAssinatura = "Assinatura";
 
-    public static RateLimitPartition<string> LimitePrepararCliente(HttpContext contexto) => RateLimitPartition.GetFixedWindowLimiter(
+    public static RateLimitPartition<string> LimiteAssinatura(HttpContext contexto) => RateLimitPartition.GetFixedWindowLimiter(
         contexto.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "anonimo",
         _ => new FixedWindowRateLimiterOptions
         {
@@ -104,10 +105,12 @@ public static class Setup
     public static IServiceCollection AddCustomDbContext(this IServiceCollection services, IConfiguration configuration)
     {
         var connectionString = MontarConnectionString(configuration).ConnectionString;
+        // A detecção abre uma conexão própria com o banco: uma vez por processo, não a cada requisição. Se falhar, a próxima tenta de novo.
+        var versaoServidor = new Lazy<ServerVersion>(() => ServerVersion.AutoDetect(connectionString), LazyThreadSafetyMode.PublicationOnly);
 
         services.AddDbContext<EfDbContext>((sp, options) =>
         {
-            options.UseMySql(connectionString, ServerVersion.AutoDetect(connectionString),
+            options.UseMySql(connectionString, versaoServidor.Value,
                     b => b.MigrationsAssembly(typeof(EfDbContext).Assembly.FullName))
                 .AddInterceptors(sp.GetRequiredService<AuditableEntitiesInterceptor>());
         });
@@ -248,6 +251,8 @@ public static class Setup
         // Cliente no Asaas (plano 32): trava por conta em memória (uma só instância da API)
         services.AddSingleton<AsaasTravas>();
         services.AddScoped<AsaasClientes>();
+        // Assinatura pelo Checkout do Asaas (plano 33); usa a mesma trava por conta
+        services.AddScoped<Assinaturas>();
 
         // Login/cadastro com Google: Google:ClientId (vazio = Google desligado). Validação do ID token só na API.
         services.AddSingleton(new GoogleSettings { ClientId = (configuration["Google:ClientId"] ?? string.Empty).Trim() });

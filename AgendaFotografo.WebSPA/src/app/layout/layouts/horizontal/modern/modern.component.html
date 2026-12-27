@@ -28,7 +28,8 @@
         </a>
 
         <!-- Menu horizontal (desktop) -->
-        <fuse-horizontal-navigation *ngIf="!isScreenSmall" appMenuCadeadoAcessivel class="menu-horizontal mr-2" [name]="'mainNavigation'"
+        <fuse-horizontal-navigation *ngIf="!isScreenSmall" appMenuCadeadoAcessivel class="menu-horizontal mr-2"
+            [class.menu-assinante]="ehAssinante" [class.menu-longo]="menuLongo" [name]="'mainNavigation'"
             [navigation]="navigation.horizontal"></fuse-horizontal-navigation>
 
         <!-- Botão de menu (tela pequena) -->
@@ -39,7 +40,7 @@
         <!-- Components -->
         <div class="flex items-center pl-2 ml-auto space-x-0.5 sm:space-x-2">
             <ng-container *ngIf="ehAssinante">
-                <busca-global [modo]="isScreenLarge ? 'campo' : 'barra'"></busca-global>
+                <busca-global [modo]="buscaEmCampo ? 'campo' : 'barra'"></busca-global>
             </ng-container>
             <avisos *ngIf="avisosVisivel"></avisos>
             <user></user>

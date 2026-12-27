@@ -86,6 +86,72 @@ namespace AgendaFotografo.Infra.Data.Migrations
                     b.ToTable("ASSINANTES", (string)null);
                 });
 
+            modelBuilder.Entity("AgendaFotografo.Domain.Entities.Assinatura", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("char(36)");
+
+                    b.Property<int>("ASN_AMBIENTE")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("ASN_ASSINANTE_ID")
+                        .HasColumnType("char(36)");
+
+                    b.Property<string>("ASN_CHECKOUT")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<string>("ASN_CHECKOUT_LINK")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)");
+
+                    b.Property<DateTime>("ASN_CHECKOUT_VALIDADE")
+                        .HasColumnType("datetime");
+
+                    b.Property<string>("ASN_CLIENTE")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<string>("ASN_CODIGO")
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<Guid>("ASN_PLANO_ID")
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateOnly>("ASN_PRIMEIRA_COBRANCA")
+                        .HasColumnType("date");
+
+                    b.Property<int>("ASN_STATUS")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("ASN_VALOR")
+                        .HasColumnType("decimal(12,2)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ASN_PLANO_ID");
+
+                    b.HasIndex("ASN_AMBIENTE", "ASN_CHECKOUT")
+                        .IsUnique();
+
+                    b.HasIndex("ASN_AMBIENTE", "ASN_CODIGO")
+                        .IsUnique();
+
+                    b.HasIndex("ASN_ASSINANTE_ID", "ASN_AMBIENTE", "ASN_STATUS");
+
+                    b.ToTable("ASSINATURAS", (string)null);
+                });
+
             modelBuilder.Entity("AgendaFotografo.Domain.Entities.Evento", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1161,6 +1227,25 @@ namespace AgendaFotografo.Infra.Data.Migrations
                         .WithMany()
                         .HasForeignKey("ASS_PLANO_ID")
                         .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Plano");
+                });
+
+            modelBuilder.Entity("AgendaFotografo.Domain.Entities.Assinatura", b =>
+                {
+                    b.HasOne("AgendaFotografo.Domain.Entities.Assinante", "Assinante")
+                        .WithMany()
+                        .HasForeignKey("ASN_ASSINANTE_ID")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("AgendaFotografo.Domain.Entities.Plano", "Plano")
+                        .WithMany()
+                        .HasForeignKey("ASN_PLANO_ID")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Assinante");
 
                     b.Navigation("Plano");
                 });

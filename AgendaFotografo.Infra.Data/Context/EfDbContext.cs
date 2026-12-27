@@ -9,6 +9,7 @@ namespace AgendaFotografo.Infra.Data.Context;
 public class EfDbContext(DbContextOptions<EfDbContext> options) : IdentityDbContext<Usuario>(options)
 {
     public DbSet<Assinante> Assinantes => Set<Assinante>();
+    public DbSet<Assinatura> Assinaturas => Set<Assinatura>();
     public DbSet<GastoFixo> GastosFixos => Set<GastoFixo>();
     public DbSet<Lancamento> Lancamentos => Set<Lancamento>();
     public DbSet<Evento> Eventos => Set<Evento>();
@@ -52,6 +53,7 @@ public class EfDbContext(DbContextOptions<EfDbContext> options) : IdentityDbCont
         });
 
         modelBuilder.ApplyConfiguration(new AssinanteMap());
+        modelBuilder.ApplyConfiguration(new AssinaturaMap());
         modelBuilder.ApplyConfiguration(new EventoMap());
         modelBuilder.ApplyConfiguration(new EventoArquivoMap());
         modelBuilder.ApplyConfiguration(new EventoCandidaturaMap());

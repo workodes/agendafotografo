@@ -19,6 +19,8 @@ export interface AuthModel {
     Modulos?: number[] | null;
     /** Plano 30: tipo do plano (TipoPlano: 1 Individual, 2 Organizador). null para Admin, Fotografo e login pendente. */
     PlanoTipo?: number | null;
+    /** Plano 33: o pagamento está configurado no servidor (false para Admin, Fotografo e login pendente). */
+    PagamentoDisponivel?: boolean;
     /** Cadastro manual/login com e-mail por confirmar: Token vem vazio e só Email e os dois campos abaixo valem. */
     ConfirmacaoPendente?: boolean;
     EnvioFalhou?: boolean;

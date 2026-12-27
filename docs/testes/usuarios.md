@@ -5,7 +5,7 @@
 Modelo de acesso: Assinante + área administrativa (multi-tenant)
 
 ## Admin
-- admin@agendafotografo.com.br (criado pelo seed; senha padrão em `Seed.SenhaPadraoAdmin`, no `Seed.cs`)
+- admin@agendafotografo.com.br (criado pelo seed; neste banco a senha não é a do seed e fica fora do git, em `agendafotografo-wip/admin-teste.txt`, na pasta irmã do repositório)
 
 ## Assinante
 - teste.a2@agendafotografo.test (assinante A, "Teste Automatizado A editado"; tem 7 tipos padrão, 1 tipo extra, 4 membros e 1 organizador)
@@ -15,6 +15,17 @@ Modelo de acesso: Assinante + área administrativa (multi-tenant)
 - teste.clique32@agendafotografo.test (plano "Fotógrafo", Individual, com teste grátis; criada em 22/12/2026 pelo cadastro do site no teste do plano 32; tem cliente no Asaas Sandbox; senha padrão de teste)
 - teste.abas32@agendafotografo.test (plano "Fotógrafo", Individual, com teste grátis; criada em 22/12/2026 pelo cadastro do site no teste do plano 32; tem cliente no Asaas Sandbox; senha padrão de teste)
 - teste.semdoc32@agendafotografo.test (plano "Fotógrafo", Individual; criada em 25/12/2026 pelo Admin, sem CPF/CNPJ, no teste do plano 32; o documento foi informado depois pela própria conta e a senha temporária já foi trocada; o primeiro cliente dela foi excluído no painel do Asaas Sandbox em 25/12/2026 e refeito no mesmo dia pelo "Continuar"; tem cliente no Asaas Sandbox; senha padrão de teste)
+- teste.volta33@agendafotografo.test (plano "Fotógrafo", Individual, com teste grátis; criada em 25/12/2026 pelo cadastro do site no teste do plano 33; tem cliente e assinatura no Asaas Sandbox; senha padrão de teste)
+
+Situação no Asaas Sandbox depois do teste do plano 33 (25/12/2026): `teste.clique32` e `teste.volta33` têm assinatura criada; `teste.assinante31` teve Checkout aberto e não pago (teste de vencimento); `teste.abas32` não tem assinatura; `teste.semdoc32` está "Sem prazo" (não assina). A senha do Admin neste banco não é a do seed: ela fica fora do git, em `agendafotografo-wip/admin-teste.txt` (pasta irmã do repositório, linhas `login=` e `senha=`).
+
+Contas criadas pelo Admin em 25/12/2026 para a segunda rodada do teste do plano 33 (plano Individual de teste, senha temporária já trocada pela senha padrão de teste; os planos "Teste 33" foram inativados no fim, fora da landing):
+- teste.anual33@agendafotografo.test ("Teste 33 anual"; sem assinatura)
+- teste.p499x33@agendafotografo.test ("Teste 33 R$ 4,99"; sem assinatura)
+- teste.p500x33@agendafotografo.test ("Teste 33 R$ 5,00"; fim do teste em 20/01/2027; Checkout não pago)
+- teste.preco33@agendafotografo.test (assinatura criada no Sandbox com o plano "Teste 33 preco"; a conta foi movida depois para "Teste 33 R$ 4,99")
+- teste.vencido33@agendafotografo.test ("Teste 33 R$ 5,00"; teste encerrado em 20/12/2026; Checkout não pago)
+- teste.semfone33@agendafotografo.test (sem telefone; Checkout não confirmado; movida para "Teste 33 R$ 4,99")
 
 As senhas de A e B (redefinidas em 05/11/2026) ficam fora do projeto, em
 `C:\GitHub\EKANDMH\agendafotografo-wip\senhas-teste.txt` (pasta irmã do repositório, fora do git)

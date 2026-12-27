@@ -11,4 +11,7 @@ public class ModulosUsuarioResponse
 
     /// <summary>Tipo do plano (plano 30; <see cref="TipoPlano"/>: 1 Individual, 2 Organizador). Assinante sem plano = Organizador.</summary>
     public TipoPlano? PlanoTipo { get; set; }
+
+    /// <summary>Plano 33: o pagamento está configurado no servidor.</summary>
+    public bool PagamentoDisponivel { get; set; }
 }

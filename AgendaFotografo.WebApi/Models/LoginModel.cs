@@ -39,6 +39,12 @@ public class LoginResponse
     /// </summary>
     public TipoPlano? PlanoTipo { get; set; }
 
+    /// <summary>
+    /// Plano 33: o pagamento está configurado no servidor (mostra "Minha assinatura" no menu). Falso para Admin, Fotografo e na resposta
+    /// pendente.
+    /// </summary>
+    public bool PagamentoDisponivel { get; set; }
+
     /// <summary>Verdadeiro quando o e-mail da conta ainda precisa ser confirmado (plano 18): <c>Token</c> vem vazio e só valem <c>Email</c>, <c>EnvioFalhou</c> e <c>ReenviarEmSegundos</c>.</summary>
     public bool ConfirmacaoPendente { get; set; }
 

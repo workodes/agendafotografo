@@ -1,11 +1,22 @@
 /* eslint-disable @typescript-eslint/naming-convention */
-// Espelha SituacaoAssinaturaResponse (plano 32; GET Assinatura/Situacao).
+import { StatusAssinatura } from 'app/models/enums/StatusAssinatura';
+
+// Espelha SituacaoAssinaturaResponse (planos 32 e 33; GET Assinatura/Situacao e POST Assinatura/Conferir).
 export interface SituacaoAssinatura {
     Disponivel: boolean;
     /** Motivo, quando não disponível. */
     Mensagem: string | null;
+    /** Do plano atual; com assinatura Ativa, o contratado. */
     PlanoNome: string | null;
     PlanoValor: number;
     /** Conta sem CPF/CNPJ. */
     PrecisaDocumento: boolean;
+    /** Conta sem telefone. O número nunca vem na resposta. */
+    PrecisaTelefone: boolean;
+    /** Falso só quando há um pagamento aberto que pode ser reaproveitado. */
+    PrecisaEndereco: boolean;
+    /** null = nunca assinou. */
+    Status: StatusAssinatura | null;
+    /** "AAAA-MM-DD" (data sem hora: nunca usar new Date(texto)). */
+    PrimeiraCobranca: string | null;
 }
