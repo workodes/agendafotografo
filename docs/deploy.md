@@ -53,6 +53,7 @@ Definidas em *Environment* do serviço Compose no Dokploy (ou num `.env` local).
 | `AGENDA_ASAAS_APIKEY` | Não | vazio (pagamento desligado) | `Asaas__ApiKey` | segredo do Asaas: só no Environment do Dokploy, entre aspas simples (ver "Pagamentos (Asaas)") |
 | `AGENDA_ASAAS_URLBASE` | Não | `https://api-sandbox.asaas.com/v3` | `Asaas__UrlBase` | produção: `https://api.asaas.com/v3` (só com a chave de produção) |
 | `AGENDA_ASAAS_WEBHOOK_TOKEN` | Não | vazio (avisos desligados) | `Asaas__WebhookToken` | segredo dos avisos do Asaas; vazio até a etapa 7 (ver "Pagamentos (Asaas)") |
+| `AGENDA_ASAAS_BLOQUEIO` | Não | `false` | `Asaas__BloqueioLigado` | bloqueio por falta de pagamento e e-mails de acesso. **Não ligar antes dos planos 36 e 37** (ver "Pagamentos (Asaas)") |
 | `AGENDA_MAIL_REMETENTE` | Não | vazio (e-mail desligado) | `MailSettings__Mail` | endereço do remetente, do domínio verificado no provedor |
 | `AGENDA_MAIL_USUARIO` | Não | vazio (usa o remetente) | `MailSettings__Usuario` | login do SMTP, quando for diferente do remetente (ver "E-mails da conta") |
 | `AGENDA_MAIL_SENHA` | Não | vazio (e-mail desligado) | `MailSettings__Password` | segredo do SMTP: só no Environment do Dokploy |
@@ -99,6 +100,11 @@ Endpoint anônimo `POST /api/AsaasWebhook/Receber`, protegido pelo cabeçalho `a
 **Endereço de retorno** (plano 33): depois do pagamento o Asaas volta para `MailSettings:UrlSistema` (`AGENDA_URL_SISTEMA`; vazio =
 `https://quemclica.com.br`). Precisa ser `https` e não pode ser `localhost`: o Asaas recusa, e a API nem abre o pagamento (o motivo vai ao log).
 No computador, deixar vazio e abrir à mão `http://localhost:4200/assinante/assinatura?retorno=sucesso`.
+
+**Bloqueio por falta de pagamento** (plano 35, `AGENDA_ASAAS_BLOQUEIO`): **deixar `false` em produção até os planos 36 e 37 estarem no ar.** Quem
+tem assinatura atrasada ainda não consegue pagar pela tela, e as contas atuais com teste vencido precisam antes de aviso e prazo novo. Ao
+ligar, toda conta já vencida é bloqueada e recebe uma vez o e-mail de bloqueio (com o e-mail configurado). Só `true` liga, e só com a chave do
+Asaas válida; o estado aparece no log de subida.
 
 **Privacidade** (levar para a política do plano 37): para assinar, o telefone e o endereço digitados são repassados ao Asaas. O sistema não
 grava o endereço nem o telefone digitado.

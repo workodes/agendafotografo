@@ -26,4 +26,6 @@ export interface SituacaoAssinatura {
     Pagamento: SituacaoPagamento | null;
     /** "AAAA-MM-DD" ou null. */
     PagoAte: string | null;
+    /** Plano 35: a conta está bloqueada por falta de pagamento. */
+    AcessoBloqueado?: boolean;
 }

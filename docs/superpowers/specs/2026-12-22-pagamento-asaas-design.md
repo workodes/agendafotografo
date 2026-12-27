@@ -128,6 +128,12 @@ Cada etapa é construída, revisada e testada antes da seguinte. Até a etapa 7 
 - Docs: [Receber eventos](https://docs.asaas.com/docs/receba-eventos-do-asaas-no-seu-endpoint-de-webhook.md), [Idempotência](https://docs.asaas.com/docs/como-implementar-idempotencia-em-webhooks.md), [Eventos de cobranças](https://docs.asaas.com/docs/webhook-para-cobrancas.md), [de assinaturas](https://docs.asaas.com/docs/eventos-para-assinaturas.md), [de checkout](https://docs.asaas.com/docs/eventos-para-checkout.md), [Fila pausada](https://docs.asaas.com/docs/fila-pausada.md)
 
 ### Etapa 5: Bloqueio e liberação (plano 35)
+
+> **Ajustes do plano 35 (27/12/2026)**, que valem sobre o texto abaixo e sobre a "Regra de acesso": a tolerância de 5 dias é **constante no
+> código** (não há `ToleranciaDias`); o atraso só bloqueia depois de uma **conferência no Asaas com sucesso posterior ao fim do prazo**; o
+> estorno que não é do primeiro pagamento mantém os 5 dias sobre o mês pago anterior; o e-mail de atraso fala em pagamento não confirmado, não
+> em cartão recusado; colunas novas `ASS_TESTE_USADO`, `ASS_ULTIMO_AVISO`, `ASN_ESTORNADA` e `ASN_CONFERIDA_EM`; chave
+> `Asaas:BloqueioLigado`, desligada até os planos 36 e 37.
 - Um ponto único decide se a conta está em dia, com o mesmo cache de 30 s da sessão, limpo quando chega um pagamento.
 - Filtro global na API (402). Continuam liberados: login e conta, "Minha assinatura" e, no Individual, "Eventos de outras equipes".
 - SPA: menu reduzido, tela de bloqueio com "Assinar" e aviso nos últimos dias do teste e na tolerância.

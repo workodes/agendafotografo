@@ -30,7 +30,10 @@ public partial class EmailModelos
             [TipoEmailConta.Confirmacao] = (Ler("confirmacao-email.html"), Ler("confirmacao-email.txt")),
             [TipoEmailConta.BoasVindas] = (Ler("boas-vindas.html"), Ler("boas-vindas.txt")),
             [TipoEmailConta.NovaSenha] = (Ler("recuperacao-senha.html"), Ler("recuperacao-senha.txt")),
-            [TipoEmailConta.DefinirSenha] = (Ler("definir-senha.html"), Ler("definir-senha.txt"))
+            [TipoEmailConta.DefinirSenha] = (Ler("definir-senha.html"), Ler("definir-senha.txt")),
+            [TipoEmailConta.TesteTerminando] = (Ler("teste-terminando.html"), Ler("teste-terminando.txt")),
+            [TipoEmailConta.PagamentoPendente] = (Ler("pagamento-pendente.html"), Ler("pagamento-pendente.txt")),
+            [TipoEmailConta.AcessoBloqueado] = (Ler("acesso-bloqueado.html"), Ler("acesso-bloqueado.txt"))
         };
     }
 
@@ -66,6 +69,9 @@ public partial class EmailModelos
         TipoEmailConta.BoasVindas => $"Boas-vindas ao quemclica, {campos["PrimeiroNome"]}! Seu teste grátis começou",
         TipoEmailConta.NovaSenha => $"{campos["Codigo"]} é o código para criar sua nova senha",
         TipoEmailConta.DefinirSenha => $"{campos["Codigo"]} é o código para definir sua senha de acesso",
+        TipoEmailConta.TesteTerminando => $"Seu teste grátis do quemclica termina em {campos["Data"]}",
+        TipoEmailConta.PagamentoPendente => "Ainda não recebemos a confirmação do seu pagamento no quemclica",
+        TipoEmailConta.AcessoBloqueado => "Seu acesso ao quemclica está bloqueado",
         _ => throw new InvalidOperationException("Tipo de e-mail desconhecido.")
     };
 

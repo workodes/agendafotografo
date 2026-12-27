@@ -1,3 +1,4 @@
+using AgendaFotografo.WebApi.Services.Assinantes;
 using AgendaFotografo.Domain.Enums;
 using AgendaFotografo.Infra.Data.Context;
 using AgendaFotografo.WebApi.Models.Fotografo;
@@ -12,12 +13,14 @@ namespace AgendaFotografo.WebApi.Services.Candidaturas;
 /// <see cref="EscalaFotografoConsultas.MembrosVinculadosAsync"/> (nenhuma regra de documento aqui). A vaga é visível quando existe membro vinculado
 /// ATIVO do dono, a candidatura está aberta, o evento não está cancelado e é depois de hoje (some no dia do evento), o prazo está vazio ou é de hoje em diante,
 /// "toda a equipe" = membro com função Fotógrafo / "só grupos" = membro num grupo ATIVO liberado no evento, e o dono tem o módulo Candidaturas
-/// (<see cref="ModulosAcesso.AssinantesComModulo"/>). Tudo do banco. Nunca loga documento, nome ou telefone.
+/// (<see cref="ModulosAcesso.AssinantesComModulo"/>) e não está bloqueado por falta de pagamento (plano 35, <see cref="AcessoConta"/>; as
+/// candidaturas ficam guardadas e voltam quando ele pagar). Tudo do banco. Nunca loga documento, nome ou telefone.
 /// </summary>
-public class VagaConsultas(EscalaFotografoConsultas escala, ModulosAcesso modulosAcesso, EfDbContext db)
+public class VagaConsultas(EscalaFotografoConsultas escala, ModulosAcesso modulosAcesso, AcessoConta acessoConta, EfDbContext db)
 {
     private readonly EscalaFotografoConsultas _escala = escala;
     private readonly ModulosAcesso _modulosAcesso = modulosAcesso;
+    private readonly AcessoConta _acessoConta = acessoConta;
     private readonly EfDbContext _db = db;
 
     /// <summary>Uma vaga visível: o evento e o membro vinculado (o de menor Id, quando há mais de um do mesmo dono).</summary>
@@ -38,6 +41,15 @@ public class VagaConsultas(EscalaFotografoConsultas escala, ModulosAcesso modulo
         var hoje = Hoje();
         var donos = _modulosAcesso.AssinantesComModulo(ModuloPlano.Candidaturas);
 
+        // Plano 35: uma leitura só para todos os donos ligados à conta
+        List<Guid> bloqueados = [];
+        if (_acessoConta.RegraAtiva)
+        {
+            var ligados = await membros.Where(m => m.MEM_ATIVO).Select(m => m.MEM_ASSINANTE_ID).Distinct().ToListAsync(cancellationToken);
+            bloqueados = [.. (await _acessoConta.ObterVariasAsync(ligados, cancellationToken))
+                .Where(x => x.Value.Bloqueado).Select(x => x.Key)];
+        }
+
         return from m in membros
                where m.MEM_ATIVO
                join e in _db.Eventos.AsNoTracking() on m.MEM_ASSINANTE_ID equals e.EVE_ASSINANTE_ID
@@ -46,6 +58,7 @@ public class VagaConsultas(EscalaFotografoConsultas escala, ModulosAcesso modulo
                      && e.EVE_DATA > hoje
                      && (e.EVE_CANDIDATURA_PRAZO == null || e.EVE_CANDIDATURA_PRAZO >= hoje)
                      && donos.Contains(e.EVE_ASSINANTE_ID)
+                     && !bloqueados.Contains(e.EVE_ASSINANTE_ID)
                      && ((!e.EVE_CANDIDATURA_SO_GRUPOS && m.MEM_FUNCAO == FuncaoMembro.Fotografo)
                          || (e.EVE_CANDIDATURA_SO_GRUPOS
                              && _db.EventoGrupos.Any(eg => eg.EXG_EVENTO_ID == e.Id && eg.EXG_ASSINANTE_ID == e.EVE_ASSINANTE_ID

@@ -1,0 +1,13 @@
+Seu teste grátis está acabando.
+
+O teste grátis da conta {{Email}} vai até {{Data}}. Para continuar usando depois dessa data, assine em Minha assinatura.
+
+Abrir Minha assinatura: {{UrlSistema}}/assinante/assinatura
+
+E se o teste terminar? Sem assinatura, o acesso à sua agenda é bloqueado até você assinar. Seus dados continuam guardados.
+
+--
+quemclica
+A agenda da sua equipe de fotografia: eventos, escala e pendências num lugar só.
+Você recebeu este e-mail porque tem uma conta no quemclica com {{Email}}.
+Este é um e-mail automático e não recebe respostas.

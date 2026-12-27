@@ -1,3 +1,5 @@
+using AgendaFotografo.WebApi.Services.Assinantes;
+using AgendaFotografo.WebApi.Attributes;
 using AgendaFotografo.Domain.Constants;
 using AgendaFotografo.WebApi.Helpers;
 using AgendaFotografo.WebApi.Models.Assinatura;
@@ -16,13 +18,16 @@ namespace AgendaFotografo.WebApi.Controllers;
 /// (o SPA derrubaria a sessão ou recarregaria os módulos). As regras ficam no serviço <see cref="Assinaturas"/>.
 /// </summary>
 [Authorize(Roles = RoleNames.Assinante)]
+[LiberadoSemPagamento]
 public class AssinaturaController(
     Assinaturas assinaturas,
     AssinanteEscopo assinanteEscopo,
+    AcessoConta acessoConta,
     ILogger<AssinaturaController> logger) : AgendaFotografoController
 {
     private readonly Assinaturas _assinaturas = assinaturas;
     private readonly AssinanteEscopo _assinanteEscopo = assinanteEscopo;
+    private readonly AcessoConta _acessoConta = acessoConta;
     private readonly ILogger<AssinaturaController> _logger = logger;
 
     public override void OnActionExecuting(ActionExecutingContext context)
@@ -35,7 +40,7 @@ public class AssinaturaController(
     /// <summary>Plano, assinatura e o que falta para continuar. Só lê o banco; não chama o Asaas.</summary>
     [HttpGet]
     public Task<IActionResult> Situacao(CancellationToken cancellationToken) =>
-        ExecutarAsync(async assinanteId => Ok(await _assinaturas.ObterSituacaoAsync(assinanteId, cancellationToken)), cancellationToken);
+        ExecutarAsync(assinanteId => ResponderSituacaoAsync(assinanteId, cancellationToken), cancellationToken);
 
     /// <summary>Devolve o link de pagamento. Divide com o <c>Conferir</c> o limite de 10 por minuto por conta (429 em texto).</summary>
     [HttpPost]
@@ -55,8 +60,15 @@ public class AssinaturaController(
         ExecutarAsync(async assinanteId =>
         {
             await _assinaturas.ConferirAsync(assinanteId, cancellationToken);
-            return Ok(await _assinaturas.ObterSituacaoAsync(assinanteId, cancellationToken));
+            return await ResponderSituacaoAsync(assinanteId, cancellationToken);
         }, cancellationToken);
+
+    private async Task<IActionResult> ResponderSituacaoAsync(Guid assinanteId, CancellationToken cancellationToken)
+    {
+        var situacao = await _assinaturas.ObterSituacaoAsync(assinanteId, cancellationToken);
+        situacao.AcessoBloqueado = (await _acessoConta.ObterParaTelaAsync(assinanteId, cancellationToken)).Bloqueado;
+        return Ok(situacao);
+    }
 
     private async Task<IActionResult> ExecutarAsync(Func<Guid, Task<IActionResult>> acao, CancellationToken cancellationToken)
     {

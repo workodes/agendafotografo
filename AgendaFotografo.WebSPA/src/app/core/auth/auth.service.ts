@@ -196,6 +196,9 @@ export class AuthService {
     // Plano 24: o Assinante sem o módulo Início começa na Agenda (vale no NoAuthGuard, no AuthGuard, no pós-login e no /generic-error).
     getRotaInicial(): string {
         const role = this.getUserRole();
+        // Plano 35: a conta bloqueada começa na tela que ela pode usar.
+        if (role === ROLE_NAMES.Assinante && this.planoModulo.acessoBloqueado())
+            return this.planoModulo.RotaBloqueado();
         if (role === ROLE_NAMES.Assinante && !this.planoModulo.Liberado(ModuloPlano.Inicio))
             return ROTA_AGENDA_ASSINANTE;
         return role ? `/${role.toLowerCase()}/inicio` : '/sign-in';
@@ -248,9 +251,13 @@ export class AuthService {
             PlanoTipo: response.PlanoTipo ?? null,
             // Plano 33: item "Minha assinatura" no menu.
             PagamentoDisponivel: response.PagamentoDisponivel === true,
+            // Plano 35: bloqueio e aviso por falta de pagamento.
+            AcessoBloqueado: response.AcessoBloqueado === true,
+            AcessoAviso: response.AcessoAviso ?? null,
+            AcessoAte: response.AcessoAte ?? null,
         };
         localStorage.setItem('usuario', JSON.stringify(usuario));
-        this.planoModulo.Definir(usuario.PlanoNome ?? null, usuario.Modulos ?? null, usuario.PlanoTipo ?? null, usuario.PagamentoDisponivel, false);
+        this.planoModulo.Definir(usuario.PlanoNome ?? null, usuario.Modulos ?? null, usuario.PlanoTipo ?? null, usuario.PagamentoDisponivel, usuario, false);
 
         this._authenticated = true;
         this.userService.usuario = usuario;

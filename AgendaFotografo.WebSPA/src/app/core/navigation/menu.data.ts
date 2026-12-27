@@ -23,6 +23,25 @@ export class MenuData {
         ];
     }
 
+    /** Plano 35: menu do Assinante bloqueado por falta de pagamento (`meta.somenteIndividual` some no Organizador). */
+    readonly assinanteBloqueado: FuseNavigationItem[] = [
+        {
+            id: 'escalas',
+            title: 'Eventos de outras equipes',
+            type: 'basic',
+            icon: 'heroicons_outline:calendar-days',
+            link: `/${ROLE_NAMES.Assinante.toLowerCase()}/escalas`,
+            meta: { somenteIndividual: true },
+        },
+        {
+            id: 'assinatura',
+            title: 'Minha assinatura',
+            type: 'basic',
+            icon: 'heroicons_outline:credit-card',
+            link: `/${ROLE_NAMES.Assinante.toLowerCase()}/assinatura`,
+        },
+    ];
+
     readonly porRole: Record<string, FuseNavigationItem[]> = {
         [ROLE_NAMES.Admin]: this.montarMenu(ROLE_NAMES.Admin.toLowerCase(), [
             {

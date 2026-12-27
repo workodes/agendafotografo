@@ -15,7 +15,8 @@ export class AuthorizationErrorHandlerService {
 
 
     handle(error: any): Observable<never> {
-        if (!error.error?.bloqueado) // Se bloqueado, deixa o interceptor lidar com isso
+        // Plano 35: o 402 (falta de pagamento) e o usuário bloqueado são tratados pelo interceptor: nada de página de erro.
+        if (!error.error?.bloqueado && error.status !== 402)
             if (error.status === 403 && ehBloqueioDeModulo(error?.error))
                 // Plano 24: a carga da tela falhou porque o módulo não está no plano: vai para "não disponível" (Início: Agenda).
                 this.router.navigateByUrl(this.planoModulo.Destino(moduloDoBloqueio(error.error)));

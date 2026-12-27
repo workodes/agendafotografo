@@ -16,6 +16,12 @@ public class Assinante : BaseEntity
     /// <summary>Último dia do teste grátis (sem hora, vale até o fim do dia). Nulo = sem prazo.</summary>
     public DateOnly? ASS_TESTE_ATE { get; set; }
 
+    /// <summary>A conta já teve teste grátis (plano 35). Vira verdadeiro sempre que <c>ASS_TESTE_ATE</c> é preenchido e nunca volta a falso.</summary>
+    public bool ASS_TESTE_USADO { get; set; }
+
+    /// <summary>Último e-mail de acesso enviado (tipo + data de referência), para não repetir (plano 35).</summary>
+    public string? ASS_ULTIMO_AVISO { get; set; }
+
     /// <summary>Quem criou o assinante: o Admin (padrão) ou o próprio coordenador pelo autocadastro.</summary>
     public OrigemAssinante ASS_ORIGEM { get; set; } = OrigemAssinante.Admin;
 

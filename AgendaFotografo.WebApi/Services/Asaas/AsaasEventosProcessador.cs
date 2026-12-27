@@ -2,6 +2,7 @@ using AgendaFotografo.CrossCutting.Services.Asaas;
 using AgendaFotografo.Domain.Entities;
 using AgendaFotografo.Domain.Enums;
 using AgendaFotografo.Infra.Data.Context;
+using AgendaFotografo.WebApi.Services.Emails;
 using Microsoft.EntityFrameworkCore;
 
 namespace AgendaFotografo.WebApi.Services.Asaas;
@@ -10,7 +11,7 @@ namespace AgendaFotografo.WebApi.Services.Asaas;
 /// Processa em segundo plano os avisos do Asaas e faz a conferência diária (plano 34). Acorda quando chega aviso e, por segurança, a cada
 /// minuto; o que está pendente fica no banco, então sobrevive a reinício. Aviso e conferência diária usam o mesmo método
 /// (<see cref="Assinaturas.AtualizarPagamentoAsync"/>): o aviso só diz qual conta mudou, nunca se decide pelo tipo dele. Sem o pagamento
-/// configurado, não faz nada. Log só com <c>AssinanteId</c>, tipo do erro e quantidades.
+/// configurado, não faz nada. De hora em hora, envia os e-mails de acesso (plano 35). Log só com <c>AssinanteId</c>, tipo do erro e quantidades.
 /// </summary>
 /// <remarks>
 /// Roda dentro do processo da API. Se um dia ela for publicada no IIS, ativar <c>AlwaysRunning</c>, <c>Idle Time-out = 0</c> e
@@ -40,6 +41,7 @@ public class AsaasEventosProcessador(
 
     private DateTime _proximaConferencia;
     private DateTime _proximaLimpeza;
+    private DateTime _proximosEmails;
 
     public TimeProvider Relogio { get; init; } = TimeProvider.System;
 
@@ -81,7 +83,10 @@ public class AsaasEventosProcessador(
         }
     }
 
-    /// <summary>Avisos pendentes, depois a conferência diária (no máximo uma vez por intervalo) e a limpeza (uma vez por dia).</summary>
+    /// <summary>
+    /// Avisos pendentes, depois a conferência diária (no máximo uma vez por intervalo), a limpeza (uma vez por dia) e os e-mails de acesso
+    /// (plano 35, uma vez por hora).
+    /// </summary>
     public async Task ExecutarRodadaAsync(CancellationToken cancellationToken)
     {
         if (_settings.Ambiente is not { } ambiente) return;
@@ -100,6 +105,18 @@ public class AsaasEventosProcessador(
             {
                 await LimparAsync(cancellationToken);
                 _proximaLimpeza = Agora.AddDays(1);
+                return true;
+            }, cancellationToken);
+        }
+
+        // Parte isolada (plano 35): não depende do resultado das anteriores
+        if (Agora >= _proximosEmails)
+        {
+            _proximosEmails = Agora.AddHours(1);
+            await IsolarAsync("EmailsDeAcesso", async () =>
+            {
+                await using var escopo = _escopos.CreateAsyncScope();
+                await escopo.ServiceProvider.GetRequiredService<EmailsAcesso>().EnviarAsync(cancellationToken);
                 return true;
             }, cancellationToken);
         }

@@ -8,8 +8,12 @@ using Microsoft.AspNetCore.Localization;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Filtro global do plano (plano 24): só age em endpoints com [ModuloPlano] e na role Assinante
-builder.Services.AddControllers(o => o.Filters.Add<AgendaFotografo.WebApi.Attributes.ModuloPlanoFilter>()).AddJsonOptions(o =>
+// Filtros globais, nesta ordem, os dois só na role Assinante: bloqueio por falta de pagamento (plano 35, 402) e módulos do plano (plano 24, 403)
+builder.Services.AddControllers(o =>
+{
+    o.Filters.Add<AgendaFotografo.WebApi.Attributes.AcessoContaFilter>();
+    o.Filters.Add<AgendaFotografo.WebApi.Attributes.ModuloPlanoFilter>();
+}).AddJsonOptions(o =>
 {
     o.JsonSerializerOptions.PropertyNamingPolicy = null;
     o.JsonSerializerOptions.ReferenceHandler = ReferenceHandler.IgnoreCycles;

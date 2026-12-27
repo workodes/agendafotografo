@@ -7,6 +7,7 @@ namespace AgendaFotografo.CrossCutting.Services.Asaas;
 /// <c>Asaas__ApiKey</c> no servidor) e <c>UrlBase</c> (vazia = Sandbox). Sem chave, o pagamento fica desligado. A conferência é feita aqui,
 /// antes de qualquer chamada: com <see cref="ProblemaConfiguracao"/> preenchido, nada sai para o Asaas. A chave nunca vai a logs nem a respostas.
 /// <c>WebhookToken</c> (plano 34) é o segredo que o Asaas manda nos avisos; mesma regra da chave: vazio no appsettings.json, nunca em logs.
+/// <c>BloqueioLigado</c> (plano 35): liga o bloqueio por falta de pagamento; só <c>true</c> liga.
 /// </summary>
 public class AsaasSettings
 {
@@ -19,8 +20,9 @@ public class AsaasSettings
     private const string MsgEndereco = "O endereço do Asaas configurado não é válido.";
     private const string MsgChave = "A chave do Asaas está incompleta ou em formato inesperado. Confira se o $ do início foi mantido.";
 
-    public AsaasSettings(string? apiKey, string? urlBase, string? webhookToken = null)
+    public AsaasSettings(string? apiKey, string? urlBase, string? webhookToken = null, string? bloqueioLigado = null)
     {
+        BloqueioLigado = bool.TryParse(bloqueioLigado?.Trim(), out var ligado) && ligado;
         WebhookToken = (webhookToken ?? string.Empty).Trim();
         ApiKey = (apiKey ?? string.Empty).Trim();
         var url = (urlBase ?? string.Empty).Trim();
@@ -34,6 +36,9 @@ public class AsaasSettings
     public string WebhookToken { get; }
 
     public bool Ligado => ApiKey.Length > 0;
+
+    /// <summary><c>Asaas:BloqueioLigado</c>. Só vale com <see cref="Ambiente"/> preenchido; vazio ou inválido = desligado.</summary>
+    public bool BloqueioLigado { get; }
 
     /// <summary>
     /// Motivo (sem o valor) pelo qual o token configurado não serve: 32 a 255 caracteres ASCII sem espaços e diferente da chave.
@@ -89,7 +94,8 @@ public class AsaasSettings
     public static string Nome(AmbienteAsaas ambiente) => ambiente == AmbienteAsaas.Producao ? "Produção" : "Sandbox";
 
     public static AsaasSettings Ler(IConfiguration configuration) =>
-        new(configuration["Asaas:ApiKey"], configuration["Asaas:UrlBase"], configuration["Asaas:WebhookToken"]);
+        new(configuration["Asaas:ApiKey"], configuration["Asaas:UrlBase"], configuration["Asaas:WebhookToken"],
+            configuration["Asaas:BloqueioLigado"]);
 
     private AmbienteAsaas AmbienteDoEndereco() => UrlOficial == UrlProducao ? AmbienteAsaas.Producao : AmbienteAsaas.Sandbox;
 

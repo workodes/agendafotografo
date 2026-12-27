@@ -10,6 +10,7 @@ import { EscalaEventoModel } from 'app/models/DTOs/responses/EscalaEventoModel';
 import { TipoArquivoEvento } from 'app/models/enums/TipoArquivoEvento';
 import { MapaGpxComponent } from 'app/modules/shared/components/mapa-gpx/mapa-gpx.component';
 import { AuthService } from 'app/core/auth/auth.service';
+import { PlanoModuloService, ROTA_ESCALAS_ASSINANTE } from 'app/core/services/plano-modulo.service';
 import { EscalaCoordenadorService } from 'app/services/escala-coordenador.service';
 import { EscalaService } from 'app/services/escala.service';
 import { diaSemana, formatarData, formatarHora, parseDataIso } from 'app/utils/data-evento';
@@ -54,6 +55,7 @@ export class EscalaDetalheComponent implements OnInit, OnDestroy {
         private _escalaFotografo: EscalaService,
         private _escalaCoordenador: EscalaCoordenadorService,
         private _auth: AuthService,
+        private _planoModulo: PlanoModuloService,
         private _title: Title,
         private _cdr: ChangeDetectorRef,
     ) { }
@@ -61,6 +63,15 @@ export class EscalaDetalheComponent implements OnInit, OnDestroy {
     /** Perfil da sessão: o coordenador usa `EscalaCoordenador/*` e volta para `/assinante/agenda`; o fotógrafo, `Escala/*` e `/fotografo/agenda`. */
     private get _ehAssinante(): boolean {
         return this._auth.getUserRole() === 'Assinante';
+    }
+
+    /** Plano 35: o coordenador bloqueado não tem a Agenda; volta para a lista de eventos de outras equipes. */
+    private get _bloqueado(): boolean {
+        return this._ehAssinante && this._planoModulo.acessoBloqueado();
+    }
+
+    get textoVoltar(): string {
+        return this._bloqueado ? 'Voltar para os eventos' : 'Voltar para a agenda';
     }
 
     private get _service(): EscalaService | EscalaCoordenadorService {
@@ -87,7 +98,8 @@ export class EscalaDetalheComponent implements OnInit, OnDestroy {
 
     voltar(): void {
         const dia = parseDataIso(this.evento?.EVE_DATA) ? this.evento!.EVE_DATA.substring(0, 10) : null;
-        this._router.navigate([this._ehAssinante ? '/assinante/agenda' : '/fotografo/agenda'], { queryParams: dia ? { mes: dia.substring(0, 7), dia } : {} });
+        const destino = !this._ehAssinante ? '/fotografo/agenda' : this._bloqueado ? ROTA_ESCALAS_ASSINANTE : '/assinante/agenda';
+        this._router.navigate([destino], { queryParams: dia ? { mes: dia.substring(0, 7), dia } : {} });
     }
 
     // ---- Derivados (links sempre passam por urlSegura/linkMaps: só http/https) ----

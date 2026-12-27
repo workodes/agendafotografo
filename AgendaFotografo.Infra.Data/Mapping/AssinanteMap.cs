@@ -16,6 +16,8 @@ public class AssinanteMap : BaseMap<Assinante>
         builder.Property(x => x.ASS_TELEFONE).HasMaxLength(20);
         builder.Property(x => x.ASS_ATIVO).IsRequired();
         builder.Property(x => x.ASS_TESTE_ATE).HasColumnType("date");
+        builder.Property(x => x.ASS_TESTE_USADO).IsRequired();
+        builder.Property(x => x.ASS_ULTIMO_AVISO).HasMaxLength(40);
         builder.Property(x => x.ASS_ORIGEM).IsRequired();
         builder.Property(x => x.ASS_TIPO).IsRequired();
         builder.Property(x => x.ASS_ASAAS_CLIENTE).HasMaxLength(50);

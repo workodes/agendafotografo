@@ -117,8 +117,15 @@ namespace AgendaFotografo.Infra.Data.Migrations
                     b.Property<DateOnly?>("ASS_TESTE_ATE")
                         .HasColumnType("date");
 
+                    b.Property<bool>("ASS_TESTE_USADO")
+                        .HasColumnType("tinyint(1)");
+
                     b.Property<int>("ASS_TIPO")
                         .HasColumnType("int");
+
+                    b.Property<string>("ASS_ULTIMO_AVISO")
+                        .HasMaxLength(40)
+                        .HasColumnType("varchar(40)");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime");
@@ -170,6 +177,12 @@ namespace AgendaFotografo.Infra.Data.Migrations
                     b.Property<string>("ASN_CODIGO")
                         .HasMaxLength(50)
                         .HasColumnType("varchar(50)");
+
+                    b.Property<DateTime?>("ASN_CONFERIDA_EM")
+                        .HasColumnType("datetime");
+
+                    b.Property<bool>("ASN_ESTORNADA")
+                        .HasColumnType("tinyint(1)");
 
                     b.Property<DateOnly?>("ASN_PAGO_ATE")
                         .HasColumnType("date");

@@ -1,0 +1,13 @@
+Ainda não recebemos seu pagamento.
+
+O pagamento da assinatura da conta {{Email}} ainda não foi confirmado. Seu acesso continua até {{Data}}.
+
+Abrir Minha assinatura: {{UrlSistema}}/assinante/assinatura
+
+Já pagou? Então não precisa fazer nada: a confirmação pode levar um tempo. Se este aviso continuar aparecendo no sistema, fale com o suporte.
+
+--
+quemclica
+A agenda da sua equipe de fotografia: eventos, escala e pendências num lugar só.
+Você recebeu este e-mail porque tem uma conta no quemclica com {{Email}}.
+Este é um e-mail automático e não recebe respostas.

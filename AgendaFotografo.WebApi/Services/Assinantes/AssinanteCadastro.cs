@@ -142,6 +142,7 @@ public class AssinanteCadastro(
             // Fotógrafo é grátis, sem teste (plano 21)
             ASS_TESTE_ATE = dados.Tipo == TipoAssinante.Fotografo ? null : dados.TesteAte
         };
+        assinante.ASS_TESTE_USADO = assinante.ASS_TESTE_ATE is not null; // plano 35
         await _repAssinante.InsertTransactionAsync(assinante, cancellationToken);
 
         var usuario = new Usuario

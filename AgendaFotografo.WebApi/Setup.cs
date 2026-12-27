@@ -203,6 +203,9 @@ public static class Setup
         services.AddMemoryCache();
         services.AddSingleton<SessaoUsuarioCache>();
         services.AddSingleton<PlanoModulosCache>();
+        // Acesso por pagamento (plano 35): decisão num ponto só, com cache de 30 s por conta
+        services.AddSingleton<AcessoContaCache>();
+        services.AddScoped<AcessoConta>();
         services.AddSingleton<VitrineCache>();
         services.AddSingleton<LinkPublicoSegredos>();
         services.AddSingleton<LinkPublicoTentativas>();
@@ -281,6 +284,8 @@ public static class Setup
         services.AddSingleton<EmailModelos>();
         services.AddScoped<CodigoEmail>();
         services.AddScoped<EmailsConta>();
+        // E-mails de acesso (plano 35), enviados pela rotina AsaasEventosProcessador
+        services.AddScoped<EmailsAcesso>();
 
         // Arquivos do evento: disco, fora do wwwroot (Arquivos:Pasta vazio = <ContentRoot>/App_Data/arquivos)
         services.AddSingleton(new ArquivoSettings { Pasta = configuration["Arquivos:Pasta"] ?? string.Empty });

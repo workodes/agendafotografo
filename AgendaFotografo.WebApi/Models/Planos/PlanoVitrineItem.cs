@@ -34,4 +34,12 @@ public class PlanoVitrineItem
     /// (texto da landing do módulo ou o nome dele); no Gratuito, <c>PlanosPadrao.ItensVitrineGratuito</c>.
     /// </summary>
     public IReadOnlyList<string> Itens { get; set; } = [];
+
+    /// <summary>Cópia sem os dias grátis, para quem já usou o teste (plano 35); o item original é o do cache e não muda.</summary>
+    public PlanoVitrineItem SemTeste()
+    {
+        var copia = (PlanoVitrineItem)MemberwiseClone();
+        copia.DiasGratis = null;
+        return copia;
+    }
 }

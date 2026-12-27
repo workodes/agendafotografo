@@ -68,6 +68,8 @@ services:
       Asaas__UrlBase: "${AGENDA_ASAAS_URLBASE:-https://api-sandbox.asaas.com/v3}"
       # Token dos avisos do Asaas (webhook, plano 34). Segredo: só no Environment; vazio = endpoint dos avisos desligado (404).
       Asaas__WebhookToken: "${AGENDA_ASAAS_WEBHOOK_TOKEN:-}"
+      # Bloqueio por falta de pagamento (plano 35). Só "true" liga; não ligar em produção antes dos planos 36 e 37.
+      Asaas__BloqueioLigado: "${AGENDA_ASAAS_BLOQUEIO:-false}"
       # E-mails da conta (confirmação, boas-vindas e nova senha; plano 18). Valores só nas variáveis do Dokploy (Environment); NUNCA neste arquivo.
       # Vazio = e-mail desligado (o cadastro manual entra direto e o "Esqueci minha senha" não aparece). Ver docs/deploy.md ("E-mails da conta").
       MailSettings__Mail: "${AGENDA_MAIL_REMETENTE:-}"

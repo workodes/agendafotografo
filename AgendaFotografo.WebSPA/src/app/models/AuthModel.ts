@@ -1,3 +1,4 @@
+import { AcessoAviso } from 'app/models/enums/AcessoAviso';
 // Resposta de POST /api/Auth/Login (nomes exatos do C#: LoginResponse).
 export interface AuthModel {
     Token: string;
@@ -21,6 +22,12 @@ export interface AuthModel {
     PlanoTipo?: number | null;
     /** Plano 33: o pagamento está configurado no servidor (false para Admin, Fotografo e login pendente). */
     PagamentoDisponivel?: boolean;
+    /** Plano 35: conta sem teste e sem pagamento. */
+    AcessoBloqueado?: boolean;
+    /** Plano 35: aviso antes do bloqueio (AcessoAviso). */
+    AcessoAviso?: AcessoAviso | null;
+    /** Plano 35: último dia liberado, "AAAA-MM-DD". */
+    AcessoAte?: string | null;
     /** Cadastro manual/login com e-mail por confirmar: Token vem vazio e só Email e os dois campos abaixo valem. */
     ConfirmacaoPendente?: boolean;
     EnvioFalhou?: boolean;

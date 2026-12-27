@@ -34,6 +34,9 @@ public class Seed(RoleManager<IdentityRole> roleManager, UserManager<Usuario> us
         // Roda sempre, depois do admin
         await GarantirTiposEventoPadraoAsync();
 
+        // Roda sempre, ANTES de zerar o teste dos fotógrafos: quem tem data de teste já teve teste (plano 35)
+        await MarcarTesteUsadoAsync();
+
         // Roda sempre: fotógrafo não tem teste grátis (plano 21)
         await ZerarTesteDosFotografosAsync();
     }
@@ -192,6 +195,19 @@ public class Seed(RoleManager<IdentityRole> roleManager, UserManager<Usuario> us
             await db.SaveChangesAsync();
 
         logger.LogInformation("Tipos de evento padrão criados para {Quantidade} assinante(s).", assinantesSemTipos.Count);
+    }
+
+    /// <summary>
+    /// Idempotente (plano 35): marca <c>ASS_TESTE_USADO</c> em quem tem <c>ASS_TESTE_ATE</c> preenchido. Direto no banco, sem mudar o
+    /// <c>UpdatedAt</c>. Quem já teve a data apagada (voltou ao Gratuito antes disso) não é identificável. O log traz só a quantidade.
+    /// </summary>
+    private async Task MarcarTesteUsadoAsync()
+    {
+        var marcadas = await db.Assinantes
+            .Where(a => a.ASS_TESTE_ATE != null && !a.ASS_TESTE_USADO)
+            .ExecuteUpdateAsync(s => s.SetProperty(a => a.ASS_TESTE_USADO, true));
+
+        logger.LogInformation("Teste grátis marcado como usado em {Quantidade} conta(s).", marcadas);
     }
 
     /// <summary>

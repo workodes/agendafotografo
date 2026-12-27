@@ -22,9 +22,11 @@ public enum ResultadoConferencia
 
 /// <summary>
 /// <paramref name="PagoAte"/> e <paramref name="Atrasada"/> só valem quando <paramref name="Resultado"/> é
-/// <see cref="ResultadoConferencia.Atualizada"/>; nos demais casos nada pode ser gravado.
+/// <see cref="ResultadoConferencia.Atualizada"/>; nos demais casos nada pode ser gravado. <paramref name="PrimeiroDesfeito"/> (plano 35):
+/// há cobrança estornada ou contestada e nenhuma paga.
 /// </summary>
-public record PagamentoCalculado(ResultadoConferencia Resultado, DateOnly? PagoAte = null, bool Atrasada = false);
+public record PagamentoCalculado(ResultadoConferencia Resultado, DateOnly? PagoAte = null, bool Atrasada = false,
+    bool PrimeiroDesfeito = false);
 
 /// <summary>Cálculo do pagamento a partir das cobranças de uma assinatura (plano 34). Funções puras.</summary>
 public static class AsaasPagamentoCalculo
@@ -35,6 +37,8 @@ public static class AsaasPagamentoCalculo
     /// "Pago até" = maior vencimento entre as pagas + 1 mês. Atrasada = a cobrança mais recente já resolvida (paga, vencida ou desfeita) não
     /// está paga; no empate vale a paga. Cobrança removida: a paga continua contando (o dinheiro entrou) e a desfeita também; a vencida ou em
     /// aberto é ignorada, porque não é mais devida. Status desconhecido = falha; lista vazia em quem já tem "pago até" = pendência.
+    /// Plano 35: o "pago até" já gravado só diminui com estorno ou contestação de vencimento posterior ao da última paga; uma lista só com
+    /// cobranças em aberto ou vencidas mantém a data.
     /// </summary>
     /// <param name="cobrancas">Todas as cobranças da assinatura.</param>
     /// <param name="diaContratado">Dia do mês da primeira cobrança.</param>
@@ -46,7 +50,7 @@ public static class AsaasPagamentoCalculo
                 ? new PagamentoCalculado(ResultadoConferencia.Atualizada)
                 : new PagamentoCalculado(ResultadoConferencia.Pendencia);
 
-        DateOnly? paga = null, naoPaga = null;
+        DateOnly? paga = null, naoPaga = null, desfeita = null;
         foreach (var cobranca in cobrancas)
         {
             Situacao? situacao = cobranca.Status switch
@@ -67,15 +71,22 @@ public static class AsaasPagamentoCalculo
             {
                 if (paga is null || vencimento > paga) paga = vencimento;
             }
-            else if (situacao != Situacao.EmAberto && (naoPaga is null || vencimento > naoPaga))
+            else if (situacao != Situacao.EmAberto)
             {
-                naoPaga = vencimento;
+                if (naoPaga is null || vencimento > naoPaga) naoPaga = vencimento;
+                if (situacao == Situacao.Desfeita && (desfeita is null || vencimento > desfeita)) desfeita = vencimento;
             }
         }
 
-        return new PagamentoCalculado(ResultadoConferencia.Atualizada,
-            paga is { } ultima ? PagoAte(ultima, diaContratado) : null,
-            naoPaga is not null && (paga is null || naoPaga > paga));
+        DateOnly? pagoAte = paga is { } ultima ? PagoAte(ultima, diaContratado) : null;
+
+        // Só a prova de um estorno faz a data gravada recuar
+        var comprovado = desfeita is not null && (paga is null || desfeita > paga);
+        if (!comprovado && pagoAteAtual is not null && (pagoAte is null || pagoAte < pagoAteAtual)) pagoAte = pagoAteAtual;
+
+        return new PagamentoCalculado(ResultadoConferencia.Atualizada, pagoAte,
+            naoPaga is not null && (paga is null || naoPaga > paga),
+            paga is null && desfeita is not null);
     }
 
     /// <summary>

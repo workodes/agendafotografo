@@ -32,6 +32,7 @@ public class Assinaturas(
     AsaasSettings settings,
     AsaasTravas travas,
     EmailModelos emailModelos,
+    AcessoContaCache acessoCache,
     ILogger<Assinaturas> logger)
 {
     public const decimal ValorMinimo = 5m;
@@ -67,9 +68,15 @@ public class Assinaturas(
     /// Motivo pelo qual o plano e a conta não podem assinar; nulo se podem. Vale também para a <c>Situacao</c>.
     /// </summary>
     public static string? MotivoIndisponivel(decimal planoValor, RecorrenciaPlano recorrencia, DateOnly? testeAte)
+        => MotivoDoPlano(planoValor, recorrencia) ?? (testeAte is null ? MsgSemPrazo : null);
+
+    /// <summary>
+    /// Só a parte do plano do <see cref="MotivoIndisponivel"/>: nulo se o plano pode ser assinado. Também usada pelo <c>AcessoConta</c>
+    /// (plano 35): plano que não pode ser assinado não bloqueia.
+    /// </summary>
+    public static string? MotivoDoPlano(decimal planoValor, RecorrenciaPlano recorrencia)
         => planoValor <= 0 ? AsaasClientes.MsgSemCobranca
             : planoValor < ValorMinimo || recorrencia != RecorrenciaPlano.Mensal ? MsgPlanoSemAssinatura
-            : testeAte is null ? MsgSemPrazo
             : null;
 
     /// <summary>
@@ -156,8 +163,16 @@ public class Assinaturas(
 
         using var prazo = new CancellationTokenSource(PrazoAntesDeCriar);
         using var comAba = CancellationTokenSource.CreateLinkedTokenSource(prazo.Token, cancellationToken);
-        return await ProtegerAsync(assinanteId, "Assinar", cancellationToken,
-            () => AssinarNaTravaAsync(assinanteId, model, (int)ambiente, prazo.Token, comAba.Token));
+        try
+        {
+            return await ProtegerAsync(assinanteId, "Assinar", cancellationToken,
+                () => AssinarNaTravaAsync(assinanteId, model, (int)ambiente, prazo.Token, comAba.Token));
+        }
+        finally
+        {
+            // Depois das gravações (mesmo com falha no meio: o que foi gravado já vale)
+            acessoCache.Invalidar(assinanteId);
+        }
     }
 
     /// <summary>
@@ -171,13 +186,20 @@ public class Assinaturas(
 
         using var prazo = new CancellationTokenSource(PrazoAntesDeCriar);
         using var comAba = CancellationTokenSource.CreateLinkedTokenSource(prazo.Token, cancellationToken);
-        await ProtegerAsync(assinanteId, "Conferir", cancellationToken, async () =>
+        try
         {
-            using var trava = await EntrarNaTravaAsync(assinanteId, comAba.Token);
-            var (_, semLinha) = await ConferirNaTravaAsync(assinanteId, (int)ambiente, cancellationToken, comAba.Token);
-            if (semLinha) throw new Exception(MsgJaTemAssinatura);
-            return true;
-        });
+            await ProtegerAsync(assinanteId, "Conferir", cancellationToken, async () =>
+            {
+                using var trava = await EntrarNaTravaAsync(assinanteId, comAba.Token);
+                var (_, semLinha) = await ConferirNaTravaAsync(assinanteId, (int)ambiente, cancellationToken, comAba.Token);
+                if (semLinha) throw new Exception(MsgJaTemAssinatura);
+                return true;
+            });
+        }
+        finally
+        {
+            acessoCache.Invalidar(assinanteId);
+        }
     }
 
     /// <summary>
@@ -207,10 +229,15 @@ public class Assinaturas(
                     assinanteId, "AtualizarPagamento", ex.GetType().Name);
             return _motivo;
         }
+        finally
+        {
+            acessoCache.Invalidar(assinanteId);
+        }
     }
 
     /// <summary>
-    /// Assinaturas e depois cobranças, já dentro da trava. Marca a próxima conferência (24 h; 1 h se falhar ou houver pendência).
+    /// Assinaturas e depois cobranças, já dentro da trava. Marca a próxima conferência (24 h; 1 h se falhar ou houver pendência) e, só se
+    /// tudo terminou bem (cobranças inclusive), a <c>ASN_CONFERIDA_EM</c> (plano 35).
     /// <c>SemLinha</c>: há assinatura no Asaas que o banco não conhece.
     /// </summary>
     private async Task<(ResultadoConferencia Resultado, bool SemLinha)> ConferirNaTravaAsync(Guid assinanteId, int ambiente,
@@ -275,6 +302,7 @@ public class Assinaturas(
         foreach (var (linha, calculo) in calculos)
         {
             linha.ASN_PAGO_ATE = calculo.PagoAte;
+            linha.ASN_ESTORNADA = calculo.PrimeiroDesfeito;
             if (Assinatura.EhVigente(linha.ASN_STATUS))
                 linha.ASN_STATUS = calculo.Atrasada ? StatusAssinatura.Atrasada : StatusAssinatura.Ativa;
         }
@@ -286,11 +314,15 @@ public class Assinaturas(
     /// <summary>Direto no banco, sem o que estiver rastreado. Se falhar, só vai ao log: a conta continua vencida e é conferida de novo.</summary>
     private async Task MarcarConferenciaAsync(Guid assinanteId, int ambiente, bool sucesso)
     {
-        DateTime? proxima = sucesso ? Agora.AddHours(24) : Agora.AddHours(1);
+        var agora = Agora;
+        DateTime? proxima = sucesso ? agora.AddHours(24) : agora.AddHours(1);
+        DateTime? conferida = sucesso ? agora : null;
         try
         {
+            // Sem sucesso, a última conferência boa fica como está
             await db.Assinaturas.Where(l => l.ASN_ASSINANTE_ID == assinanteId && l.ASN_AMBIENTE == ambiente)
-                .ExecuteUpdateAsync(s => s.SetProperty(l => l.ASN_PROXIMA_CONFERENCIA, proxima), CancellationToken.None);
+                .ExecuteUpdateAsync(s => s.SetProperty(l => l.ASN_PROXIMA_CONFERENCIA, proxima)
+                    .SetProperty(l => l.ASN_CONFERIDA_EM, l => conferida ?? l.ASN_CONFERIDA_EM), CancellationToken.None);
         }
         catch (Exception ex)
         {

@@ -62,6 +62,11 @@ export const authInterceptor = (req: HttpRequest<unknown>, next: HttpHandlerFn):
                     // tela aberta ficou bloqueado, vai para "não disponível". A mensagem da API continua indo ao snackbar de quem chamou.
                     // Auth/Modulos fica de fora para não entrar em laço.
                     planoModulo.ReagirAoBloqueio();
+                } else if (error.status === 402 && tinhaSessao && !req.url.startsWith(environment.Auth.modulos)
+                    && authService.getUserRole() === ROLE_NAMES.Assinante) {
+                    // Plano 35: 402 = acesso bloqueado por falta de pagamento: recarrega a situação e sai da tela se ela não for
+                    // permitida. Sem logout; Auth/Modulos fica de fora para não entrar em laço.
+                    planoModulo.ReagirAoAcesso();
                 }
 
             return throwError(error);

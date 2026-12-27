@@ -24,6 +24,14 @@ public class AsaasAvisoInicial(AsaasSettings settings, ILogger<AsaasAvisoInicial
             else
                 logger.LogInformation("Avisos do Asaas ligados.");
         }
+
+        // Bloqueio por falta de pagamento (plano 35)
+        if (!settings.BloqueioLigado)
+            logger.LogInformation("Bloqueio por falta de pagamento desligado.");
+        else if (settings.Ambiente is null)
+            logger.LogWarning("Bloqueio por falta de pagamento configurado, mas sem efeito: o pagamento está desligado ou inválido.");
+        else
+            logger.LogInformation("Bloqueio por falta de pagamento ligado.");
         return Task.CompletedTask;
     }
 

@@ -1,3 +1,4 @@
+using AgendaFotografo.WebApi.Attributes;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
@@ -32,7 +33,8 @@ public class AuthController(UserManager<Usuario> userManager, IConfiguration con
     EmailsConta emailsConta, CodigoEmail codigos, FilaPedidoNovaSenha filaPedidoNovaSenha,
     ModulosAcesso modulosAcesso,
     AsaasSettings asaasSettings,
-    ILogger<AuthController> logger) : AgendaFotografoController
+    ILogger<AuthController> logger,
+    AcessoConta acessoConta) : AgendaFotografoController
 {
     private readonly ModulosAcesso _modulosAcesso = modulosAcesso;
     private readonly AsaasSettings _asaasSettings = asaasSettings;
@@ -65,6 +67,7 @@ public class AuthController(UserManager<Usuario> userManager, IConfiguration con
     private const string MsgPlanoIndisponivel = "Este plano não está disponível. Escolha outro plano.";
     private const string MsgConviteIndisponivel = "O cadastro de fotógrafo não está disponível no momento. Tente de novo mais tarde.";
     private const string MsgEsqueciSenha = "Se este e-mail tiver cadastro com senha, enviamos um código. Se você entra com o Google, use o botão Entrar com Google.";
+    private readonly AcessoConta _acessoConta = acessoConta;
     private readonly ILogger<AuthController> _logger = logger;
     private readonly EfDbContext _db = db;
     private readonly ICurrentUser _currentUser = currentUser;
@@ -136,8 +139,16 @@ public class AuthController(UserManager<Usuario> userManager, IConfiguration con
             expires: expiraEm,
             signingCredentials: new SigningCredentials(key, SecurityAlgorithms.HmacSha256));
 
+        // Plano 35: situação de acesso (só Assinante)
+        var situacao = role == RoleNames.Assinante && usuario.AssinanteId is { } contaId
+            ? await _acessoConta.ObterParaTelaAsync(contaId, cancellationToken)
+            : Acesso.Liberado;
+
         return new LoginResponse
         {
+            AcessoBloqueado = situacao.Bloqueado,
+            AcessoAviso = situacao.Aviso,
+            AcessoAte = situacao.Ate,
             Token = new JwtSecurityTokenHandler().WriteToken(token),
             ExpiraEm = expiraEm,
             Id = usuario.Id,
@@ -235,6 +246,7 @@ public class AuthController(UserManager<Usuario> userManager, IConfiguration con
 
     /// <summary>Altera a senha do próprio usuário logado. O token atual continua válido (o JWT não valida o SecurityStamp).</summary>
     [Authorize]
+    [LiberadoSemPagamento]
     [HttpPost]
     public async Task<IActionResult> AlterarSenha([FromBody] AlterarSenhaModel model, CancellationToken cancellationToken)
     {
@@ -335,15 +347,22 @@ public class AuthController(UserManager<Usuario> userManager, IConfiguration con
     /// O SPA recarrega a cada entrada no app e depois de um 403 de módulo. Admin e Fotografo = 403 pela role. Resposta <c>no-store</c>.
     /// </summary>
     [Authorize(Roles = RoleNames.Assinante)]
+    [LiberadoSemPagamento]
     [HttpGet]
     public async Task<IActionResult> Modulos(CancellationToken cancellationToken)
     {
         try
         {
             var acesso = await _modulosAcesso.ObterAsync(cancellationToken);
+            var situacao = acesso.AssinanteId is { } contaId
+                ? await _acessoConta.ObterParaTelaAsync(contaId, cancellationToken)
+                : Acesso.Liberado;
             MarcarSemCache();
             return Ok(new ModulosUsuarioResponse
             {
+                AcessoBloqueado = situacao.Bloqueado,
+                AcessoAviso = situacao.Aviso,
+                AcessoAte = situacao.Ate,
                 PlanoNome = acesso.PlanoNome,
                 Modulos = [.. acesso.Modulos.OrderBy(m => m)],
                 PlanoTipo = acesso.Tipo,
@@ -361,6 +380,7 @@ public class AuthController(UserManager<Usuario> userManager, IConfiguration con
     /// o aviso de teste não vale mais. Com o pagamento desligado, <c>ASSINATURAS</c> não é lida.
     /// </summary>
     [Authorize(Roles = $"{RoleNames.Assinante},{RoleNames.Fotografo}")]
+    [LiberadoSemPagamento]
     [HttpGet]
     public async Task<IActionResult> TesteGratis(CancellationToken cancellationToken)
     {
@@ -965,6 +985,7 @@ public class AuthController(UserManager<Usuario> userManager, IConfiguration con
     /// Libera 60 s depois do último envio bem-sucedido. Falha de envio não é erro HTTP: responde 200 com EnvioFalhou = true.
     /// </summary>
     [Authorize]
+    [LiberadoSemPagamento]
     [HttpPost]
     public async Task<IActionResult> SolicitarCodigoDefinirSenha(CancellationToken cancellationToken)
     {
@@ -991,6 +1012,7 @@ public class AuthController(UserManager<Usuario> userManager, IConfiguration con
     /// adiciona a senha, remove o código e zera as falhas de login. Não mexe em ExigirTrocaSenha, EmailConfirmed nem no vínculo Google.
     /// </summary>
     [Authorize]
+    [LiberadoSemPagamento]
     [HttpPost]
     public async Task<IActionResult> DefinirSenha([FromBody] DefinirSenhaModel model, CancellationToken cancellationToken)
     {

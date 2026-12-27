@@ -36,6 +36,7 @@ public class AssinanteController(
     AssinantePlanoTroca planoTroca,
     AsaasClientes asaasClientes,
     AsaasSettings asaasSettings,
+    AcessoContaCache acessoCache,
     ILogger<AssinanteController> logger) : AgendaFotografoController
 {
     private readonly IBaseRepository<Assinante> _repAssinante = repAssinante;
@@ -48,6 +49,7 @@ public class AssinanteController(
     private readonly AssinantePlanoTroca _planoTroca = planoTroca;
     private readonly AsaasClientes _asaasClientes = asaasClientes;
     private readonly AsaasSettings _asaasSettings = asaasSettings;
+    private readonly AcessoContaCache _acessoCache = acessoCache;
     private readonly ILogger<AssinanteController> _logger = logger;
 
     private const int PageSizeMaximo = 100;
@@ -347,6 +349,7 @@ public class AssinanteController(
             await _unitOfWork.SaveChangesAsync(cancellationToken);
             await _unitOfWork.CommitAsync(cancellationToken);
             if (usuario is not null && usuarioMudou) _sessaoCache.Invalidar(usuario.Id);
+            _acessoCache.Invalidar(assinante.Id);
 
             _logger.LogInformation("Assinante atualizado. AtorId={AtorId} AssinanteId={AssinanteId}",
                 _currentUser.UserIdentity.Id, assinante.Id);
@@ -531,6 +534,7 @@ public class AssinanteController(
             // Só depois do commit: a revalidação seguinte já enxerga a role e o plano novos
             foreach (var usuario in usuarios)
                 _sessaoCache.Invalidar(usuario.Id);
+            _acessoCache.Invalidar(assinante.Id);
 
             _logger.LogInformation("Plano do assinante alterado. AtorId={AtorId} AssinanteId={AssinanteId} PlanoId={PlanoId}",
                 _currentUser.UserIdentity.Id, assinante.Id, assinante.ASS_PLANO_ID);
@@ -630,6 +634,7 @@ public class AssinanteController(
         a.ASS_EMAIL = m.ASS_EMAIL;
         a.ASS_TELEFONE = m.ASS_TELEFONE;
         a.ASS_TESTE_ATE = m.ASS_TESTE_ATE; // data passada é permitida (encerra o teste); ASS_ORIGEM do body é sempre ignorado
+        if (m.ASS_TESTE_ATE is not null) a.ASS_TESTE_USADO = true; // nunca volta a falso (plano 35)
     }
 
     /// <summary>

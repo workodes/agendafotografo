@@ -22,6 +22,8 @@ import { MenuCadeadoAcessivelDirective } from 'app/modules/shared/directives/men
 import { ROLE_NAMES } from 'app/core/constants/RoleNames';
 import { PlanoModuloService } from 'app/core/services/plano-modulo.service';
 import { ModuloPlano } from 'app/models/enums/ModuloPlano';
+import { AcessoAviso } from 'app/models/enums/AcessoAviso';
+import { formatarDiaMes } from 'app/utils/data-evento';
 import { Subject, filter, takeUntil } from 'rxjs';
 
 @Component({
@@ -98,13 +100,17 @@ export class ModernLayoutComponent implements OnInit, OnDestroy
 
         // Assistente: consulta o status uma vez ao montar o layout do Assinante (falha = desligado). Plano 24: só com o módulo
         // Assistente liberado (os módulos já foram carregados pelo initialDataResolver).
-        if (this.ehAssinante && this._planoModulo.Liberado(ModuloPlano.Assistente))
-        {
-            this._chatService.status$
-                .pipe(takeUntil(this._unsubscribeAll))
-                .subscribe(status => (this._chatLigado = status?.Ligado === true));
-            this._chatService.CarregarStatus();
-        }
+        // Plano 35: bloqueado não chama (402); quando o pagamento libera a conta, liga sem novo login.
+        this.iniciarAssistente();
+        let bloqueado = this._planoModulo.acessoBloqueado();
+        this._planoModulo.alterado$
+            .pipe(takeUntil(this._unsubscribeAll))
+            .subscribe(() => {
+                const antes = bloqueado;
+                bloqueado = this._planoModulo.acessoBloqueado();
+                if (antes && !bloqueado)
+                    this.iniciarAssistente();
+            });
 
         // Subscribe to navigation data
         this._navigationService.navigation$
@@ -193,17 +199,50 @@ export class ModernLayoutComponent implements OnInit, OnDestroy
 
     /** Plano 24: painel Assistente = Assinante com o módulo liberado e o chat ligado. Some na hora se o plano perder o módulo. */
     get assistenteVisivel(): boolean {
-        return this._chatLigado && this.ehAssinante && this._planoModulo.Liberado(ModuloPlano.Assistente);
+        return this._chatLigado && this.ehAssinante && !this.bloqueado && this._planoModulo.Liberado(ModuloPlano.Assistente);
     }
 
     /** Plano 24: sino de avisos (com o convite do app instalado) só com o módulo Avisos. */
     get avisosVisivel(): boolean {
-        return this.ehAssinante && this._planoModulo.Liberado(ModuloPlano.Avisos);
+        return this.ehAssinante && !this.bloqueado && this._planoModulo.Liberado(ModuloPlano.Avisos);
+    }
+
+    /** Plano 35: conta bloqueada por falta de pagamento (cabeçalho sem busca, sino e Assistente, que dariam 402). */
+    get bloqueado(): boolean {
+        return this.ehAssinante && this._planoModulo.acessoBloqueado();
+    }
+
+    /** Plano 35: faixa de aviso antes do bloqueio (null = sem faixa). */
+    get avisoAcesso(): string | null {
+        if (!this.ehAssinante || this.bloqueado)
+            return null;
+        const ate = formatarDiaMes(this._planoModulo.acessoAte());
+        switch (this._planoModulo.acessoAviso())
+        {
+            case AcessoAviso.TesteTerminando:
+                return ate ? `Seu teste grátis termina em ${ate}.` : null;
+            case AcessoAviso.PagamentoPendente:
+                return `Ainda não recebemos o pagamento.${ate ? ` Seu acesso continua até ${ate}.` : ''}`;
+            default:
+                return null;
+        }
     }
 
     /** Sino de avisos, busca global e Assistente são só do Assinante (o Fotógrafo recebe 403 nos endpoints do coordenador); o Admin mantém o cabeçalho enxuto. */
     get ehAssinante(): boolean {
         return this.authService.getUserRole() === ROLE_NAMES.Assinante;
+    }
+
+    private _assistenteIniciado = false;
+
+    private iniciarAssistente(): void {
+        if (this._assistenteIniciado || !this.ehAssinante || this.bloqueado || !this._planoModulo.Liberado(ModuloPlano.Assistente))
+            return;
+        this._assistenteIniciado = true;
+        this._chatService.status$
+            .pipe(takeUntil(this._unsubscribeAll))
+            .subscribe(status => (this._chatLigado = status?.Ligado === true));
+        this._chatService.CarregarStatus();
     }
 
     private atualizarPaiAtivo(forcar = false): void {

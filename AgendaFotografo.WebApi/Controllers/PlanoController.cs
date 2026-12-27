@@ -6,6 +6,7 @@ using AgendaFotografo.Infra.Data.Context;
 using AgendaFotografo.WebApi.Helpers;
 using AgendaFotografo.WebApi.Models;
 using AgendaFotografo.WebApi.Models.Planos;
+using AgendaFotografo.WebApi.Services.Assinantes;
 using AgendaFotografo.WebApi.Services.CurrentUser;
 using AgendaFotografo.WebApi.Services.Planos;
 using AgendaFotografo.WebApi.Validators.Plano;
@@ -32,6 +33,7 @@ public class PlanoController(
     IUnitOfWork unitOfWork,
     EfDbContext db,
     PlanoModulosCache planoModulosCache,
+    AcessoContaCache acessoCache,
     VitrineCache vitrineCache,
     VitrineConsulta vitrineConsulta,
     ICurrentUser currentUser,
@@ -41,6 +43,7 @@ public class PlanoController(
     private readonly IUnitOfWork _unitOfWork = unitOfWork;
     private readonly EfDbContext _db = db;
     private readonly PlanoModulosCache _planoModulosCache = planoModulosCache;
+    private readonly AcessoContaCache _acessoCache = acessoCache;
     private readonly VitrineCache _vitrineCache = vitrineCache;
     private readonly VitrineConsulta _vitrineConsulta = vitrineConsulta;
     private readonly ICurrentUser _currentUser = currentUser;
@@ -334,6 +337,8 @@ public class PlanoController(
             // Só depois do commit: a próxima requisição de quem está neste plano já enxerga os módulos novos
             _planoModulosCache.Invalidar(plano.Id);
             _vitrineCache.Invalidar();
+            // Valor e recorrência decidem o bloqueio de todas as contas do plano (plano 35)
+            _acessoCache.InvalidarTodas();
 
             _logger.LogInformation("Plano atualizado. AtorId={AtorId} PlanoId={PlanoId}", _currentUser.UserIdentity.Id, plano.Id);
 

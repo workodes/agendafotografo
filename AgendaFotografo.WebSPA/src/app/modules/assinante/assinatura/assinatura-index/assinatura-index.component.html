@@ -5,6 +5,23 @@
         <section class="w-full max-w-xl shrink-0 rounded-2xl border bg-card p-4 sm:p-6 shadow" aria-label="Assinatura"
             [attr.aria-busy]="carregando || enviando">
 
+            <!-- Plano 35: tela de bloqueio -->
+            <div *ngIf="bloqueado" class="mb-4 flex items-start gap-3 rounded-lg bg-red-100 p-3 text-red-900" role="status">
+                <mat-icon class="shrink-0 text-current" svgIcon="heroicons_outline:lock-closed"></mat-icon>
+                <div class="min-w-0">
+                    <h2 class="font-semibold">Seu acesso está bloqueado</h2>
+                    <p>Seus dados estão guardados.</p>
+                    <p *ngIf="individual">Os eventos de outras equipes continuam disponíveis no menu.</p>
+                    <p *ngIf="orientaSuporte">Se você já pagou e o acesso não voltar, fale com o suporte.</p>
+                </div>
+            </div>
+
+            <!-- Plano 35: pagamento confirmado, acesso de volta sem novo login -->
+            <div *ngIf="liberado" class="mb-4 flex flex-col gap-3 rounded-lg bg-green-100 p-3 text-green-900" role="status">
+                <p class="font-semibold">Seu acesso foi liberado.</p>
+                <button mat-flat-button color="primary" type="button" class="min-h-[44px] w-full" (click)="entrar()">Entrar no sistema</button>
+            </div>
+
             <div *ngIf="carregando" class="flex items-center gap-3" role="status">
                 <mat-spinner diameter="24" aria-hidden="true"></mat-spinner>
                 <span>Carregando</span>

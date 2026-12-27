@@ -12,6 +12,8 @@ import { NgxMaskDirective, provideNgxMask } from 'ngx-mask';
 import { Subscription } from 'rxjs';
 import { AssinarModel } from 'app/models/DTOs/requests/AssinarModel';
 import { SituacaoAssinatura } from 'app/models/DTOs/responses/SituacaoAssinatura';
+import { AuthService } from 'app/core/auth/auth.service';
+import { PlanoModuloService } from 'app/core/services/plano-modulo.service';
 import { PaginaCabecalhoComponent } from 'app/modules/shared/components/pagina-cabecalho/pagina-cabecalho.component';
 import { SituacaoPagamento } from 'app/models/enums/SituacaoPagamento';
 import { StatusAssinatura } from 'app/models/enums/StatusAssinatura';
@@ -94,6 +96,8 @@ export class AssinaturaIndexComponent implements OnInit, OnDestroy {
     /** Só o suporte resolve: some o botão e fica a mensagem da API. */
     pendencia = false;
 
+    /** Plano 35: a conta esteve bloqueada com esta tela aberta (para oferecer "Entrar no sistema" quando liberar). */
+    private _esteveBloqueada = false;
     private _consulta?: Subscription;
     private _envio?: Subscription;
     private _silenciosa?: Subscription;
@@ -111,7 +115,34 @@ export class AssinaturaIndexComponent implements OnInit, OnDestroy {
         private _route: ActivatedRoute,
         private _router: Router,
         private _elemento: ElementRef<HTMLElement>,
+        private _planoModulo: PlanoModuloService,
+        private _auth: AuthService,
     ) { }
+
+    /** Plano 35: sem teste e sem pagamento. Esta é a tela de bloqueio. */
+    get bloqueado(): boolean {
+        const agora = this._planoModulo.acessoBloqueado();
+        this._esteveBloqueada ||= agora;
+        return agora;
+    }
+
+    /** Plano 35: estava bloqueada e o pagamento liberou. */
+    get liberado(): boolean {
+        return !this.bloqueado && this._esteveBloqueada;
+    }
+
+    get individual(): boolean {
+        return this._planoModulo.Individual();
+    }
+
+    /** O cartão de atraso já manda falar com o suporte. */
+    get orientaSuporte(): boolean {
+        return !!this.pagamento && !this.pagamento.textos.includes('Fale com o suporte.');
+    }
+
+    entrar(): void {
+        this._router.navigateByUrl(this._auth.getRotaInicial());
+    }
 
     /** Quando é a primeira cobrança. */
     get aviso(): string {
@@ -141,6 +172,7 @@ export class AssinaturaIndexComponent implements OnInit, OnDestroy {
         void prepararLogo();
         this.lerRetorno();
         this.voltouPago = this.retorno === 'sucesso';
+        this._esteveBloqueada = this._planoModulo.acessoBloqueado();
         this.carregar();
     }
 
@@ -350,8 +382,9 @@ export class AssinaturaIndexComponent implements OnInit, OnDestroy {
     private conferirEmSilencio(): void {
         // Também com a conta indisponível: o Admin pode ter mudado o plano ou o prazo com o pagamento aberto.
         // Pagamento em confirmação: confere ao abrir e ao voltar para a aba, sem repetição automática.
+        // Plano 35: bloqueado com assinatura vigente: confere ao abrir e ao voltar para a aba.
         const falta = this.situacao?.Status === StatusAssinatura.Aguardando || this.passo === 'espera'
-            || this.situacao?.Pagamento === SituacaoPagamento.EmConfirmacao;
+            || this.situacao?.Pagamento === SituacaoPagamento.EmConfirmacao || (this.bloqueado && !!this.pagamento);
         if (this.enviando || this.carregando || !falta || Date.now() - this._ultimaConferencia < CONFERENCIA_MINIMO_MS) {
             return;
         }
@@ -362,7 +395,7 @@ export class AssinaturaIndexComponent implements OnInit, OnDestroy {
                 this._falhas = 0;
                 this.erro = this.passo === 'espera' || this.pendencia ? '' : this.erro;
                 this.pendencia = false;
-                this.aplicar(situacao);
+                this.aplicar(situacao, true);
             },
             error: error => {
                 const texto = textoErroAssinatura(error, '');
@@ -432,7 +465,16 @@ export class AssinaturaIndexComponent implements OnInit, OnDestroy {
         });
     }
 
-    private aplicar(situacao: SituacaoAssinatura): void {
+    // Plano 35: o acesso mudou (ou há aviso e a conferência trouxe novidade): recarrega módulos, menu e faixa, sem novo login.
+    private atualizarAcesso(situacao: SituacaoAssinatura, conferida: boolean): void {
+        const mudou = (situacao.AcessoBloqueado === true) !== this._planoModulo.acessoBloqueado();
+        if (mudou || (conferida && this._planoModulo.acessoAviso() !== null)) {
+            this._planoModulo.Carregar().subscribe();
+        }
+    }
+
+    private aplicar(situacao: SituacaoAssinatura, conferida = false): void {
+        this.atualizarAcesso(situacao, conferida);
         this.situacao = situacao;
         this.estado = estadoAssinatura(situacao);
         this.pagamento = this.estado === 'ativa' || this.estado === 'atrasada' ? resumoPagamento(situacao) : undefined;

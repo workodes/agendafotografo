@@ -42,7 +42,10 @@ export class NavigationService {
         const role = this._authService.getUserRole();
         const menu = role ? this._menuData.porRole[role] ?? [] : [];
         // Plano 24: o Assinante só vê os itens dos módulos liberados (item com `meta.modulo`); grupo que fica vazio some.
-        if (role === ROLE_NAMES.Assinante)
+        if (role === ROLE_NAMES.Assinante && this._planoModulo.acessoBloqueado())
+            // Plano 35: bloqueado por falta de pagamento: só o que ele ainda pode abrir.
+            this.menu = this._menuData.assinanteBloqueado.filter(item => !item.meta?.somenteIndividual || this._planoModulo.Individual());
+        else if (role === ROLE_NAMES.Assinante)
             this.menu = this.filtrarPorModulo(menu);
         else if (role === ROLE_NAMES.Fotografo)
             this.menu = [...menu, ...this.itensComCadeado()];

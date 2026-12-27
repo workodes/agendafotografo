@@ -53,4 +53,13 @@ public class LoginResponse
 
     /// <summary>Segundos até liberar "Reenviar código" (0 a 60).</summary>
     public int ReenviarEmSegundos { get; set; }
+
+    /// <summary>Bloqueada por falta de pagamento (plano 35). Falso para Admin, Fotografo e com o bloqueio desligado.</summary>
+    public bool AcessoBloqueado { get; set; }
+
+    /// <summary>Número do enum; nulo sem aviso.</summary>
+    public AcessoAviso? AcessoAviso { get; set; }
+
+    /// <summary>Último dia liberado ("AAAA-MM-DD"), nunca anterior a hoje; nulo se bloqueada ou sem prazo.</summary>
+    public DateOnly? AcessoAte { get; set; }
 }

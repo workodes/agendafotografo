@@ -32,6 +32,7 @@ public class UpgradePlanoController(
     ModulosAcesso modulosAcesso,
     AssinantePlanoTroca planoTroca,
     SessaoUsuarioCache sessaoCache,
+    AcessoContaCache acessoCache,
     IConfiguration configuration,
     ILogger<UpgradePlanoController> logger) : AgendaFotografoController
 {
@@ -42,6 +43,7 @@ public class UpgradePlanoController(
     private readonly ModulosAcesso _modulosAcesso = modulosAcesso;
     private readonly AssinantePlanoTroca _planoTroca = planoTroca;
     private readonly SessaoUsuarioCache _sessaoCache = sessaoCache;
+    private readonly AcessoContaCache _acessoCache = acessoCache;
     private readonly IConfiguration _configuration = configuration;
     private readonly ILogger<UpgradePlanoController> _logger = logger;
 
@@ -61,14 +63,24 @@ public class UpgradePlanoController(
 
     /// <summary>
     /// Planos do modal de upgrade: ativos, na landing, Individuais e que não sejam o Gratuito (mesma lista e cache da vitrine). Só para exibir:
-    /// o <c>Trocar</c> reconfere tudo no banco. Sem log por chamada.
+    /// o <c>Trocar</c> reconfere tudo no banco. Quem já usou o teste grátis recebe <c>DiasGratis</c> nulo (plano 35). Sem log por chamada.
     /// </summary>
     [HttpGet]
     public async Task<IActionResult> Planos(CancellationToken cancellationToken)
     {
         try
         {
-            return Ok(await _vitrineConsulta.ListarIndividuaisAsync(cancellationToken));
+            var conta = await _fotografoEscopo.ObterContaAsync(cancellationToken);
+            var testeUsado = await _db.Assinantes.AsNoTracking()
+                .AnyAsync(a => a.Id == conta.AssinanteId && a.ASS_TESTE_USADO, cancellationToken);
+
+            var planos = await _vitrineConsulta.ListarIndividuaisAsync(cancellationToken);
+            // Cópias: os itens são os guardados no cache da vitrine pública
+            return Ok(testeUsado ? [.. planos.Select(p => p.SemTeste())] : planos);
+        }
+        catch (AssinanteSemVinculoException)
+        {
+            return SemVinculo();
         }
         catch (Exception ex)
         {
@@ -97,7 +109,8 @@ public class UpgradePlanoController(
 
     /// <summary>
     /// Passa a própria conta do Gratuito para um plano Individual pago, numa transação: tipo, plano, teste grátis (se o plano tiver) e role
-    /// Fotografo -> Assinante. A sessão cai depois do commit (novo login). <c>ASS_CPF_CNPJ</c> não é tocado.
+    /// Fotografo -> Assinante. A sessão cai depois do commit (novo login). <c>ASS_CPF_CNPJ</c> não é tocado. Plano 35: quem já usou o teste
+    /// recebe <c>ASS_TESTE_ATE</c> = ontem (nunca nulo, que seria "Sem prazo") e <c>DiasGratis</c> nulo.
     /// </summary>
     [HttpPost]
     public async Task<IActionResult> Trocar([FromBody] TrocarPlanoModel model, CancellationToken cancellationToken)
@@ -133,10 +146,16 @@ public class UpgradePlanoController(
             await _planoTroca.PassarParaPlanoComContaAsync(assinante, usuarios, plano, cancellationToken);
 
             int? diasGratis = null;
-            if (TesteGratisRegra.PlanoTemTeste(plano.Id, plano.PLA_VALOR))
+            var hoje = DateOnly.FromDateTime(DateTime.Now);
+            if (assinante.ASS_TESTE_USADO)
+            {
+                assinante.ASS_TESTE_ATE = hoje.AddDays(-1);
+            }
+            else if (TesteGratisRegra.PlanoTemTeste(plano.Id, plano.PLA_VALOR))
             {
                 diasGratis = TesteGratisRegra.ObterDiasGratis(_configuration);
-                assinante.ASS_TESTE_ATE = TesteGratisRegra.CalcularTesteAte(DateOnly.FromDateTime(DateTime.Now), diasGratis.Value);
+                assinante.ASS_TESTE_ATE = TesteGratisRegra.CalcularTesteAte(hoje, diasGratis.Value);
+                assinante.ASS_TESTE_USADO = true;
             }
             else
             {
@@ -149,6 +168,7 @@ public class UpgradePlanoController(
             // 6. Só depois do commit: a revalidação seguinte já enxerga a role nova (sessão cai, novo login)
             foreach (var usuario in usuarios)
                 _sessaoCache.Invalidar(usuario.Id);
+            _acessoCache.Invalidar(assinante.Id);
 
             // 7. Log sem dados pessoais
             _logger.LogInformation("Conta Gratuito passou para plano pago. AssinanteId={AssinanteId} PlanoId={PlanoId} ComTeste={ComTeste}",

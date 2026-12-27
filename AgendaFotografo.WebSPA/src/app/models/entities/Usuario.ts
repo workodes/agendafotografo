@@ -1,3 +1,4 @@
+import { AcessoAviso } from 'app/models/enums/AcessoAviso';
 // Usuário logado (montado a partir da resposta de Auth/Login).
 export class Usuario {
     Id?: string;
@@ -20,4 +21,10 @@ export class Usuario {
     PlanoTipo?: number | null;
     /** Plano 33 (só Assinante): mostra "Minha assinatura" no menu; recarregado junto com os módulos. */
     PagamentoDisponivel?: boolean;
+    /** Plano 35: conta sem teste e sem pagamento. */
+    AcessoBloqueado?: boolean;
+    /** Plano 35: aviso antes do bloqueio (AcessoAviso). */
+    AcessoAviso?: AcessoAviso | null;
+    /** Plano 35: último dia liberado, "AAAA-MM-DD". */
+    AcessoAte?: string | null;
 }

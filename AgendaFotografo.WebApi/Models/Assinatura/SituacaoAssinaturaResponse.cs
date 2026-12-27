@@ -37,4 +37,7 @@ public class SituacaoAssinaturaResponse
 
     /// <summary>Último dia coberto por cobrança paga. Sai como "AAAA-MM-DD"; nulo = nenhuma paga vista.</summary>
     public DateOnly? PagoAte { get; set; }
+
+    /// <summary>Bloqueada por falta de pagamento (plano 35).</summary>
+    public bool AcessoBloqueado { get; set; }
 }

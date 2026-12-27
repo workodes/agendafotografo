@@ -1,6 +1,7 @@
 import { inject } from '@angular/core';
 import { Route } from '@angular/router';
 import { initialDataResolver } from 'app/app.resolvers';
+import { AcessoGuard } from 'app/core/auth/guards/acesso.guard';
 import { AuthGuard } from 'app/core/auth/guards/auth.guard';
 import { ModuloGuard } from 'app/core/auth/guards/modulo.guard';
 import { NoAuthGuard } from 'app/core/auth/guards/noAuth.guard';
@@ -53,11 +54,12 @@ const rotasAssinante: Route[] = [
     { path: 'grupos', canActivate: [ModuloGuard], data: { titulo: 'Grupos', modulo: ModuloPlano.Candidaturas, somenteOrganizador: true }, loadChildren: () => import('app/modules/assinante/grupos/grupos.routes') },
     // Plano 25: Vagas (candidatura do membro da equipe); sem guarda de módulo (a API só mostra o que o dono liberou).
     { path: 'vagas', data: { titulo: 'Vagas' }, loadChildren: () => import('app/modules/shared/vagas/vagas.routes') },
-    // Evento de OUTRA equipe em que o coordenador foi escalado (plano 23): detalhe somente leitura, aberto pela Agenda; sem item de menu.
-    // Reaproveita o detalhe do Fotógrafo, que escolhe o service pelo perfil da sessão. Só no bloco do Assinante.
-    { path: 'escalas', data: { titulo: 'Evento' }, loadChildren: () => import('app/modules/fotografo/escala-detalhe/escala-detalhe.routes') },
+    // Eventos de OUTRAS equipes em que o coordenador foi escalado (plano 23): detalhe somente leitura, aberto pela Agenda. Plano 35: a
+    // lista também (a Agenda chama `Evento/Agenda`, que o bloqueado não pode); no menu só do Individual bloqueado, o único perfil que a abre bloqueado.
+    // Reaproveita as telas do Fotógrafo, que escolhem o service pelo perfil da sessão. Só no bloco do Assinante.
+    { path: 'escalas', data: { titulo: 'Eventos de outras equipes', liberadoBloqueado: 'individual' }, loadChildren: () => import('app/modules/assinante/escalas/escalas.routes') },
     // Planos 32 e 33: Minha assinatura (item de menu só com o pagamento configurado) e sem guarda de módulo.
-    { path: 'assinatura', data: { titulo: 'Minha assinatura' }, loadChildren: () => import('app/modules/assinante/assinatura/assinatura.routes') },
+    { path: 'assinatura', data: { titulo: 'Minha assinatura', liberadoBloqueado: true }, loadChildren: () => import('app/modules/assinante/assinatura/assinatura.routes') },
     // Plano 24: destino de quem abre um módulo que o plano não libera (?modulo=N). Sem item de menu.
     { path: 'nao-disponivel', data: { titulo: 'Não disponível' }, loadChildren: () => import('app/modules/assinante/nao-disponivel/nao-disponivel.routes') },
 ];
@@ -128,7 +130,7 @@ export const appRoutes: Route[] = [
             },
             {
                 path: ROLE_NAMES.Assinante.toLowerCase(),
-                canActivateChild: [AuthGuard],
+                canActivateChild: [AuthGuard, AcessoGuard],
                 data: { requiredRoles: [ROLE_NAMES.Assinante] },
                 children: rotasAssinante,
             },

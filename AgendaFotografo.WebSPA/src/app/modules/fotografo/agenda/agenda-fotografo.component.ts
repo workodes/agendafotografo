@@ -11,6 +11,9 @@ import { ActivatedRoute, ParamMap, Router, RouterModule } from '@angular/router'
 import { Subject, catchError, map, of, switchMap, takeUntil, tap } from 'rxjs';
 import { EscalaItem } from 'app/models/DTOs/responses/EscalaItem';
 import { StatusEvento } from 'app/models/enums/StatusEvento';
+import { AuthService } from 'app/core/auth/auth.service';
+import { ROLE_NAMES } from 'app/core/constants/RoleNames';
+import { EscalaCoordenadorService } from 'app/services/escala-coordenador.service';
 import { EscalaService } from 'app/services/escala.service';
 import {
     CABECALHO_SEMANA, DiaDaGrade, gradeDoMes, intervaloDaGrade, mesAnterior, mesAtual, mesDaData, mesSeguinte, mesValido, nomeDoMes,
@@ -23,7 +26,7 @@ type Visao = 'lista' | 'calendario';
 
 /**
  * Item da agenda do Fotógrafo: evento de um coordenador em que ele foi escalado (pelo documento, CPF ou CNPJ, gravado na Equipe).
- * Somente leitura; abre `/fotografo/escalas/:id`.
+ * Somente leitura; abre `/fotografo/escalas/:id` (coordenador: `/assinante/escalas/:id`).
  */
 export interface ItemAgenda {
     chave: string;
@@ -65,6 +68,7 @@ function comparar(a: ItemAgenda, b: ItemAgenda): number {
 /**
  * Agenda do Fotógrafo (planos 20 e 21): molde enxuto da Agenda do assinante, sem filtros, só com os eventos em que
  * algum coordenador o escalou pelo CPF (uma carga por mês: `Escala/Listar`). A agenda pessoal foi desligada no plano 21.
+ * Plano 35: a mesma tela é a lista "Eventos de outras equipes" do coordenador (`/assinante/escalas`, `EscalaCoordenador/Listar`).
  */
 @Component({
     selector: 'agenda-fotografo',
@@ -111,11 +115,21 @@ export class AgendaFotografoComponent implements OnInit, OnDestroy {
         private _route: ActivatedRoute,
         private _router: Router,
         private _escalaService: EscalaService,
+        private _escalaCoordenador: EscalaCoordenadorService,
+        private _auth: AuthService,
         private _snackBar: MatSnackBar,
         private _cdr: ChangeDetectorRef,
         private _title: Title,
         private _breakpoint: BreakpointObserver,
     ) { }
+
+    private get _ehAssinante(): boolean {
+        return this._auth.getUserRole() === ROLE_NAMES.Assinante;
+    }
+
+    get titulo(): string {
+        return this._ehAssinante ? 'Eventos de outras equipes' : 'Agenda';
+    }
 
     // Sem ?visao= vale Lista abaixo de md e Calendário a partir de md.
     get visao(): Visao {
@@ -144,7 +158,7 @@ export class AgendaFotografoComponent implements OnInit, OnDestroy {
     }
 
     ngOnInit(): void {
-        this._title.setTitle('Agenda');
+        this._title.setTitle(this.titulo);
 
         this._breakpoint.observe('(min-width: 960px)').pipe(takeUntil(this._destroy$)).subscribe(r => {
             this._ehMd = r.matches;
@@ -204,7 +218,8 @@ export class AgendaFotografoComponent implements OnInit, OnDestroy {
     /** Carga do mês (grade de 42 dias): uma chamada só (`Escala/Listar`); o erro vira a tela cheia com "Tentar de novo". */
     private carregar() {
         const { dataDe, dataAte } = intervaloDaGrade(this.mes);
-        return this._escalaService.Listar(dataDe, dataAte).pipe(
+        const service = this._ehAssinante ? this._escalaCoordenador : this._escalaService;
+        return service.Listar(dataDe, dataAte).pipe(
             map(lista => ({ itens: lista.map(daEquipe).sort(comparar), erro: null as any })),
             catchError(erro => of({ itens: [] as ItemAgenda[], erro })),
         );
@@ -239,7 +254,7 @@ export class AgendaFotografoComponent implements OnInit, OnDestroy {
     /** Abre a tela somente leitura do evento da equipe. */
     abrirItem(item: ItemAgenda, event?: MouseEvent): void {
         event?.stopPropagation();
-        abrirRota(this._router, this._route, ['/fotografo/escalas', item.id], event);
+        abrirRota(this._router, this._route, [this._ehAssinante ? '/assinante/escalas' : '/fotografo/escalas', item.id], event);
     }
 
     // ---- Apresentação ----

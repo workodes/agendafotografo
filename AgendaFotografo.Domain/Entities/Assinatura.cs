@@ -53,6 +53,12 @@ public class Assinatura : BaseEntity
     /// <summary>Último dia coberto por cobrança paga (plano 34). Nulo = nenhuma paga vista. Nunca é derrubado por falha de consulta.</summary>
     public DateOnly? ASN_PAGO_ATE { get; set; }
 
+    /// <summary>Há cobrança estornada ou contestada e nenhuma paga (plano 35): distingue "nunca paga" de "primeiro pagamento desfeito".</summary>
+    public bool ASN_ESTORNADA { get; set; }
+
+    /// <summary>Última conferência no Asaas que terminou com sucesso, cobranças inclusive (plano 35). É a prova exigida para bloquear.</summary>
+    public DateTime? ASN_CONFERIDA_EM { get; set; }
+
     /// <summary>Quando a conferência diária deve olhar esta conta de novo (plano 34).</summary>
     public DateTime? ASN_PROXIMA_CONFERENCIA { get; set; }
 }

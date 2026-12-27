@@ -14,4 +14,13 @@ public class ModulosUsuarioResponse
 
     /// <summary>Plano 33: o pagamento está configurado no servidor.</summary>
     public bool PagamentoDisponivel { get; set; }
+
+    /// <summary>Bloqueada por falta de pagamento (plano 35). Falso para Admin, Fotografo e com o bloqueio desligado.</summary>
+    public bool AcessoBloqueado { get; set; }
+
+    /// <summary>Número do enum; nulo sem aviso.</summary>
+    public AcessoAviso? AcessoAviso { get; set; }
+
+    /// <summary>Último dia liberado ("AAAA-MM-DD"), nunca anterior a hoje; nulo se bloqueada ou sem prazo.</summary>
+    public DateOnly? AcessoAte { get; set; }
 }

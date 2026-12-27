@@ -1,0 +1,13 @@
+Seu acesso está bloqueado.
+
+A conta {{Email}} está sem teste grátis e sem pagamento confirmado, por isso o acesso foi bloqueado. Seus dados continuam guardados.
+
+Abrir Minha assinatura: {{UrlSistema}}/assinante/assinatura
+
+Como voltar? Em Minha assinatura você vê a situação da conta e, se ainda não tem assinatura, pode assinar. Se o pagamento está em atraso, fale com o suporte.
+
+--
+quemclica
+A agenda da sua equipe de fotografia: eventos, escala e pendências num lugar só.
+Você recebeu este e-mail porque tem uma conta no quemclica com {{Email}}.
+Este é um e-mail automático e não recebe respostas.

@@ -1,3 +1,4 @@
+using AgendaFotografo.WebApi.Attributes;
 using AgendaFotografo.CrossCutting.Services.Arquivos;
 using AgendaFotografo.Domain.Constants;
 using AgendaFotografo.Domain.Entities;
@@ -22,6 +23,7 @@ namespace AgendaFotografo.WebApi.Controllers;
 /// parecido com o do <see cref="EscalaController"/>; extrair um ponto comum fica como melhoria futura.
 /// </summary>
 [Authorize(Roles = RoleNames.Assinante)]
+[LiberadoSemPagamento(SomenteIndividual = true)]
 public class EscalaCoordenadorController(
     EscalaFotografoConsultas consultas,
     IBaseRepository<EventoArquivo> repEventoArquivo,

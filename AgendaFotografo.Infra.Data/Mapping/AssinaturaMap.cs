@@ -22,6 +22,8 @@ public class AssinaturaMap : BaseMap<Assinatura>
         builder.Property(x => x.ASN_CHECKOUT_VALIDADE).IsRequired().HasColumnType("datetime");
         builder.Property(x => x.ASN_CODIGO).HasMaxLength(50);
         builder.Property(x => x.ASN_PAGO_ATE).HasColumnType("date");
+        builder.Property(x => x.ASN_ESTORNADA).IsRequired();
+        builder.Property(x => x.ASN_CONFERIDA_EM).HasColumnType("datetime");
         builder.Property(x => x.ASN_PROXIMA_CONFERENCIA).HasColumnType("datetime");
 
         builder.HasOne(x => x.Assinante)

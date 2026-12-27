@@ -20,7 +20,7 @@
         <div *ngIf="estado === 'naoEncontrado'" role="alert" class="flex flex-col items-center gap-3 py-12 text-center">
             <mat-icon class="icon-size-10 text-secondary" svgIcon="heroicons_outline:calendar"></mat-icon>
             <h1 class="text-xl font-bold m-0">Este evento não está mais na sua agenda.</h1>
-            <button mat-flat-button color="primary" type="button" (click)="voltar()">Voltar para a agenda</button>
+            <button mat-flat-button color="primary" type="button" (click)="voltar()">{{ textoVoltar }}</button>
         </div>
 
         <!-- Erro de rede -->
@@ -29,7 +29,7 @@
             <p class="text-secondary m-0">{{ mensagemErroPagina }}</p>
             <div class="flex flex-wrap justify-center gap-2">
                 <button mat-flat-button color="primary" type="button" (click)="tentarDeNovo()">Tentar de novo</button>
-                <button mat-stroked-button type="button" (click)="voltar()">Voltar para a agenda</button>
+                <button mat-stroked-button type="button" (click)="voltar()">{{ textoVoltar }}</button>
             </div>
         </div>
 
@@ -37,7 +37,7 @@
             <div>
                 <button mat-button type="button" (click)="voltar()">
                     <mat-icon svgIcon="heroicons_outline:arrow-left"></mat-icon>
-                    <span class="ml-2">Voltar para a agenda</span>
+                    <span class="ml-2">{{ textoVoltar }}</span>
                 </button>
             </div>
 
