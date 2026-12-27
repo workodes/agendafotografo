@@ -31,4 +31,10 @@ public class SituacaoAssinaturaResponse
 
     /// <summary>A primeira cobrança é hoje, no horário do servidor (Brasília), que é o que vale; o relógio do aparelho pode estar em outro dia.</summary>
     public bool CobrancaHoje { get; set; }
+
+    /// <summary>Número do enum (plano 34); nulo sem assinatura Ativa ou Atrasada.</summary>
+    public SituacaoPagamento? Pagamento { get; set; }
+
+    /// <summary>Último dia coberto por cobrança paga. Sai como "AAAA-MM-DD"; nulo = nenhuma paga vista.</summary>
+    public DateOnly? PagoAte { get; set; }
 }

@@ -9,7 +9,7 @@ public enum StatusAssinatura
     /// <summary>A assinatura existe no Asaas. Não quer dizer que foi paga.</summary>
     Ativa = 2,
 
-    /// <summary>Só passa a ser usado no plano 34 (webhooks).</summary>
+    /// <summary>A assinatura existe no Asaas e a última cobrança resolvida venceu sem pagamento, foi estornada ou contestada (plano 34).</summary>
     Atrasada = 3,
 
     Cancelada = 4

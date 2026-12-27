@@ -13,11 +13,11 @@ import { Subscription } from 'rxjs';
 import { AssinarModel } from 'app/models/DTOs/requests/AssinarModel';
 import { SituacaoAssinatura } from 'app/models/DTOs/responses/SituacaoAssinatura';
 import { PaginaCabecalhoComponent } from 'app/modules/shared/components/pagina-cabecalho/pagina-cabecalho.component';
+import { SituacaoPagamento } from 'app/models/enums/SituacaoPagamento';
 import { StatusAssinatura } from 'app/models/enums/StatusAssinatura';
 import { AssinaturaService } from 'app/services/assinatura.service';
 import { desenharAbaPagamento, prepararLogo } from 'app/utils/aba-pagamento';
-import { avisoPrimeiraCobranca, estadoAssinatura, EstadoAssinatura, linkPagamentoSeguro, precisaSuporte, textoErroAssinatura } from 'app/utils/assinatura';
-import { formatarData } from 'app/utils/data-evento';
+import { avisoPrimeiraCobranca, estadoAssinatura, EstadoAssinatura, linkPagamentoSeguro, precisaSuporte, ResumoPagamento, resumoPagamento, textoErroAssinatura } from 'app/utils/assinatura';
 import { rodandoComoApp } from 'app/layout/common/instalar-app/instalar-app.component';
 import { GenericValidator } from 'app/utils/GenericValidator';
 import { formatarMoeda } from 'app/utils/moeda';
@@ -52,7 +52,7 @@ type Campo = keyof AssinarModel;
 /** Uma coisa por vez: o plano, os dados que faltam e a espera do pagamento. */
 type Passo = 'resumo' | 'dados' | 'espera';
 
-// Minha assinatura (planos 32 e 33): leva à página de pagamento do Asaas e confere a volta. A tela nunca afirma que foi pago.
+// Minha assinatura (planos 32 a 34): leva à página de pagamento do Asaas, confere a volta e mostra a situação do pagamento, sempre a que a API informou.
 // Telefone e endereço ficam só no formulário (em memória): nada vai para URL, storage ou console.
 @Component({
     standalone: true,
@@ -67,7 +67,6 @@ type Passo = 'resumo' | 'dados' | 'espera';
 })
 export class AssinaturaIndexComponent implements OnInit, OnDestroy {
     readonly formatarMoeda = formatarMoeda;
-    readonly formatarData = formatarData;
     // Tudo começa desabilitado (fora da validação): `aplicar` habilita só o que a tela mostra.
     readonly form = this._fb.group({
         ASS_CPF_CNPJ: [{ value: '', disabled: true }, [Validators.required, GenericValidator.isValidCpfOrCnpj()]],
@@ -81,6 +80,8 @@ export class AssinaturaIndexComponent implements OnInit, OnDestroy {
 
     situacao?: SituacaoAssinatura;
     estado?: EstadoAssinatura;
+    /** Só com assinatura Ativa ou Atrasada. */
+    pagamento?: ResumoPagamento;
     passo: Passo = 'resumo';
     carregando = false;
     enviando = false;
@@ -348,7 +349,9 @@ export class AssinaturaIndexComponent implements OnInit, OnDestroy {
     // Confere no Asaas sem travar a tela. Na espera, o erro só aparece depois de algumas falhas seguidas.
     private conferirEmSilencio(): void {
         // Também com a conta indisponível: o Admin pode ter mudado o plano ou o prazo com o pagamento aberto.
-        const falta = this.situacao?.Status === StatusAssinatura.Aguardando || this.passo === 'espera';
+        // Pagamento em confirmação: confere ao abrir e ao voltar para a aba, sem repetição automática.
+        const falta = this.situacao?.Status === StatusAssinatura.Aguardando || this.passo === 'espera'
+            || this.situacao?.Pagamento === SituacaoPagamento.EmConfirmacao;
         if (this.enviando || this.carregando || !falta || Date.now() - this._ultimaConferencia < CONFERENCIA_MINIMO_MS) {
             return;
         }
@@ -432,6 +435,7 @@ export class AssinaturaIndexComponent implements OnInit, OnDestroy {
     private aplicar(situacao: SituacaoAssinatura): void {
         this.situacao = situacao;
         this.estado = estadoAssinatura(situacao);
+        this.pagamento = this.estado === 'ativa' || this.estado === 'atrasada' ? resumoPagamento(situacao) : undefined;
         // Acabou de pagar, mas a conta deixou de ser assinável: espera a confirmação em vez de dizer que não há cobrança.
         if (this.voltouPago && this.estado === 'indisponivel' && situacao.Status === StatusAssinatura.Aguardando) {
             this.estado = 'aguardando';

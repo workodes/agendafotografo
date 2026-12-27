@@ -22,16 +22,15 @@
                 <p *ngIf="estado === 'indisponivel'" class="break-words font-medium" role="status">{{ situacao.Mensagem }}</p>
 
                 <!-- Já tem assinatura -->
-                <div *ngIf="estado === 'ativa' || estado === 'atrasada'" class="flex flex-col gap-4">
-                    <div class="flex items-center gap-3" role="status">
-                        <mat-icon class="shrink-0" [ngClass]="estado === 'ativa' ? 'text-green-700' : 'text-amber-700'"
-                            [svgIcon]="estado === 'ativa' ? 'heroicons_outline:check-circle' : 'heroicons_outline:exclamation-triangle'"></mat-icon>
-                        <h2 class="text-lg font-semibold">{{ estado === 'ativa' ? 'Assinatura criada' : 'Há uma pendência na sua assinatura' }}</h2>
+                <div *ngIf="pagamento" class="flex flex-col gap-4">
+                    <div class="flex items-start gap-3" role="status">
+                        <mat-icon class="shrink-0" [ngClass]="pagamento.cor" [svgIcon]="pagamento.icone"></mat-icon>
+                        <div class="min-w-0">
+                            <h2 class="text-lg font-semibold">{{ pagamento.titulo }}</h2>
+                            <p *ngFor="let texto of pagamento.textos" class="text-secondary">{{ texto }}</p>
+                        </div>
                     </div>
-                    <p *ngIf="estado === 'atrasada'">Fale com o suporte.</p>
                     <ng-container *ngTemplateOutlet="plano"></ng-container>
-                    <p *ngIf="situacao.PrimeiraCobranca" class="text-secondary">Primeira cobrança em {{ formatarData(situacao.PrimeiraCobranca) }}.</p>
-                    <p *ngIf="estado === 'ativa' && cobrancaHoje" class="text-secondary">A confirmação do pagamento pode levar alguns minutos.</p>
                 </div>
 
                 <ng-container *ngIf="estado === 'nova' || estado === 'aguardando'">

@@ -166,6 +166,23 @@ public class AsaasClient(HttpClient http, AsaasSettings settings, ILogger<AsaasC
     }
 
     /// <summary>
+    /// Cobranças de uma assinatura (plano 34), inclusive as de uma removida. Até 100 (mais de 8 anos de mensalidades): lista incompleta
+    /// (<c>hasMore</c>), item incompleto ou de outra assinatura é falha.
+    /// </summary>
+    public async Task<IReadOnlyList<AsaasCobranca>> ListarCobrancasAsync(string assinatura, CancellationToken cancellationToken)
+    {
+        // Sem o filtro, viriam as cobranças de todas as contas
+        ArgumentException.ThrowIfNullOrWhiteSpace(assinatura);
+        var lista = await EnviarJsonAsync<AsaasCobrancaLista>(HttpMethod.Get,
+            $"payments?subscription={Uri.EscapeDataString(assinatura)}&limit=100", null, cancellationToken);
+
+        if (lista.HasMore != false || lista.Data is null || lista.Data.Any(c => c is null || string.IsNullOrWhiteSpace(c.Id)
+                || string.IsNullOrWhiteSpace(c.Status) || c.DueDate is null || c.Subscription != assinatura))
+            throw Falha(AsaasTipoErro.SemResposta, MsgRespostaIlegivel, null, "ListaIncompleta");
+        return lista.Data;
+    }
+
+    /// <summary>
     /// Só <c>https</c>, na porta padrão, sem usuário e com o host exato do ambiente em uso. Espaço, barra invertida ou caractere fora do
     /// ASCII recusam o link, porque o navegador pode lê-lo de outro jeito. 500 é o tamanho da coluna <c>ASN_CHECKOUT_LINK</c>.
     /// </summary>

@@ -1,5 +1,6 @@
-// Regras puras da tela "Minha assinatura" (plano 33).
+// Regras puras da assinatura: tela "Minha assinatura" (planos 33 e 34) e selo do Admin (plano 34).
 import { SituacaoAssinatura } from 'app/models/DTOs/responses/SituacaoAssinatura';
+import { SituacaoPagamento } from 'app/models/enums/SituacaoPagamento';
 import { StatusAssinatura } from 'app/models/enums/StatusAssinatura';
 import { formatarData } from './data-evento';
 
@@ -16,6 +17,85 @@ export function estadoAssinatura(s: SituacaoAssinatura): EstadoAssinatura {
         case StatusAssinatura.Aguardando: return 'aguardando';
         default: return 'nova';
     }
+}
+
+export interface ResumoPagamento {
+    titulo: string;
+    textos: string[];
+    icone: string;
+    cor: string;
+}
+
+/** O que a tela mostra com assinatura Ativa ou Atrasada. */
+export function resumoPagamento(s: SituacaoAssinatura): ResumoPagamento {
+    const pagoAte = formatarData(s.PagoAte);
+    const primeira = formatarData(s.PrimeiraCobranca);
+    const certo = { icone: 'heroicons_outline:check-circle', cor: 'text-green-700' };
+    // A linha Atrasada manda mesmo que o Pagamento não venha.
+    const pagamento = s.Status === StatusAssinatura.Atrasada ? SituacaoPagamento.EmAtraso : s.Pagamento;
+    switch (pagamento) {
+        case SituacaoPagamento.EmAtraso:
+            return {
+                titulo: 'Pagamento em atraso',
+                textos: ['Fale com o suporte.', ...(pagoAte ? [`Pago até ${pagoAte}.`] : [])],
+                icone: 'heroicons_outline:exclamation-triangle',
+                cor: 'text-red-700',
+            };
+        case SituacaoPagamento.Confirmado:
+            return { titulo: 'Pagamento confirmado', textos: pagoAte ? [`Pago até ${pagoAte}.`] : [], ...certo };
+        case SituacaoPagamento.EmConfirmacao:
+            return {
+                titulo: 'Confirmando seu pagamento',
+                textos: ['Isso pode levar alguns minutos.'],
+                icone: 'heroicons_outline:clock',
+                cor: 'text-amber-700',
+            };
+        default:
+            return { titulo: 'Assinatura criada', textos: primeira ? [`Primeira cobrança em ${primeira}.`] : [], ...certo };
+    }
+}
+
+export interface SeloAssinatura {
+    texto: string;
+    classe: string;
+}
+
+/** Campos da assinatura em `Assinante/Listar` e `Obter`. */
+export interface DadosSeloAssinatura {
+    AssinaturaStatus?: StatusAssinatura | null;
+    AssinaturaPagamento?: SituacaoPagamento | null;
+    AssinaturaPagoAte?: string | null;
+    AssinaturaPrimeiraCobranca?: string | null;
+}
+
+const SELO_NEUTRO = 'bg-gray-100 text-gray-800';
+
+/** Selo do Admin. Nulo = nunca assinou (ou pagamento desligado). */
+export function seloAssinatura(a: DadosSeloAssinatura): SeloAssinatura | null {
+    const pagoAte = formatarData(a.AssinaturaPagoAte);
+    switch (a.AssinaturaStatus) {
+        case StatusAssinatura.Aguardando:
+            return { texto: 'Assinatura não concluída', classe: SELO_NEUTRO };
+        case StatusAssinatura.Cancelada:
+            return { texto: pagoAte ? `Cancelada, pago até ${pagoAte}` : 'Cancelada', classe: SELO_NEUTRO };
+        case StatusAssinatura.Ativa:
+        case StatusAssinatura.Atrasada:
+            break;
+        default:
+            return null;
+    }
+    const pagamento = a.AssinaturaStatus === StatusAssinatura.Atrasada ? SituacaoPagamento.EmAtraso : a.AssinaturaPagamento;
+    const primeira = formatarData(a.AssinaturaPrimeiraCobranca);
+    if (pagamento === SituacaoPagamento.EmAtraso) {
+        return { texto: 'Em atraso', classe: 'bg-red-100 text-red-800' };
+    }
+    if (pagamento === SituacaoPagamento.Confirmado) {
+        return { texto: pagoAte ? `Pago até ${pagoAte}` : 'Pagamento confirmado', classe: 'bg-green-100 text-green-800' };
+    }
+    if (pagamento === SituacaoPagamento.EmConfirmacao) {
+        return { texto: 'Confirmando pagamento', classe: 'bg-amber-100 text-amber-900' };
+    }
+    return { texto: primeira ? `1ª cobrança em ${primeira}` : 'Assinatura criada', classe: SELO_NEUTRO };
 }
 
 /** Quando é a primeira cobrança, em uma frase. `hoje` vem da API (`CobrancaHoje`): o aparelho pode estar em outro dia. */

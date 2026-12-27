@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using AgendaFotografo.CrossCutting.Services.Asaas;
 using AgendaFotografo.Domain.Constants;
 using AgendaFotografo.Domain.Entities;
 using AgendaFotografo.Domain.Enums;
@@ -34,6 +35,7 @@ public class AssinanteController(
     AssinanteCadastro cadastro,
     AssinantePlanoTroca planoTroca,
     AsaasClientes asaasClientes,
+    AsaasSettings asaasSettings,
     ILogger<AssinanteController> logger) : AgendaFotografoController
 {
     private readonly IBaseRepository<Assinante> _repAssinante = repAssinante;
@@ -45,6 +47,7 @@ public class AssinanteController(
     private readonly AssinanteCadastro _cadastro = cadastro;
     private readonly AssinantePlanoTroca _planoTroca = planoTroca;
     private readonly AsaasClientes _asaasClientes = asaasClientes;
+    private readonly AsaasSettings _asaasSettings = asaasSettings;
     private readonly ILogger<AssinanteController> _logger = logger;
 
     private const int PageSizeMaximo = 100;
@@ -137,6 +140,9 @@ public class AssinanteController(
                 })
                 .ToListAsync(cancellationToken);
 
+            // Assinatura (plano 34): uma consulta só para a página inteira
+            var assinaturas = await LinhasAtuaisAsync(dados.Select(x => x.Id).ToList(), cancellationToken);
+
             // Dias restantes do teste: calculado depois de ler a página, nunca no SQL
             var hoje = DateOnly.FromDateTime(DateTime.Now);
             foreach (var item in dados)
@@ -144,6 +150,12 @@ public class AssinanteController(
                 // Fotógrafo não tem teste grátis (plano 21): nunca devolve prazo, mesmo que ainda exista no banco
                 if (item.ASS_TIPO == TipoAssinante.Fotografo) item.ASS_TESTE_ATE = null;
                 item.TesteDiasRestantes = TesteGratis.DiasRestantes(item.ASS_TESTE_ATE, hoje);
+
+                var linha = assinaturas.GetValueOrDefault(item.Id);
+                item.AssinaturaStatus = linha?.ASN_STATUS;
+                item.AssinaturaPagamento = AssinaturaExibicao.Pagamento(linha, hoje);
+                item.AssinaturaPagoAte = linha?.ASN_PAGO_ATE;
+                item.AssinaturaPrimeiraCobranca = linha?.ASN_PRIMEIRA_COBRANCA;
             }
 
             return Ok(new PaginatedResponse<AssinanteListItem>
@@ -173,7 +185,8 @@ public class AssinanteController(
                 .Where(x => x.AssinanteId == id).OrderBy(x => x.CreatedAt)
                 .FirstOrDefaultAsync(cancellationToken);
 
-            return Ok(ParaModel(assinante, usuario, await ObterNomePlanoAsync(assinante.ASS_PLANO_ID, cancellationToken)));
+            return Ok(await ComAssinaturaAsync(
+                ParaModel(assinante, usuario, await ObterNomePlanoAsync(assinante.ASS_PLANO_ID, cancellationToken)), cancellationToken));
         }
         catch (Exception ex)
         {
@@ -341,7 +354,8 @@ public class AssinanteController(
             // Depois do commit (nenhuma transação aberta) e em todo salvar, mesmo sem mudança: salvar de novo é a repetição
             var asaas = await _asaasClientes.AtualizarAsync(assinante.Id);
 
-            var resposta = ParaModel(assinante, usuario, await ObterNomePlanoAsync(assinante.ASS_PLANO_ID, cancellationToken));
+            var resposta = await ComAssinaturaAsync(
+                ParaModel(assinante, usuario, await ObterNomePlanoAsync(assinante.ASS_PLANO_ID, cancellationToken)), cancellationToken);
             resposta.AvisoAsaas = asaas switch
             {
                 ResultadoFichaAsaas.Falhou => MsgAsaasNaoAtualizado,
@@ -433,7 +447,8 @@ public class AssinanteController(
             MarcarSemCache();
             return Ok(new AssinanteSenhaTemporariaResponse
             {
-                Assinante = ParaModel(assinante, usuario, await ObterNomePlanoAsync(assinante.ASS_PLANO_ID, cancellationToken)),
+                Assinante = await ComAssinaturaAsync(
+                    ParaModel(assinante, usuario, await ObterNomePlanoAsync(assinante.ASS_PLANO_ID, cancellationToken)), cancellationToken),
                 SenhaTemporaria = senha
             });
         }
@@ -520,7 +535,7 @@ public class AssinanteController(
             _logger.LogInformation("Plano do assinante alterado. AtorId={AtorId} AssinanteId={AssinanteId} PlanoId={PlanoId}",
                 _currentUser.UserIdentity.Id, assinante.Id, assinante.ASS_PLANO_ID);
 
-            return Ok(ParaModel(assinante, usuarios[0], plano.PLA_NOME));
+            return Ok(await ComAssinaturaAsync(ParaModel(assinante, usuarios[0], plano.PLA_NOME), cancellationToken));
         }
         catch (Exception ex)
         {
@@ -581,8 +596,8 @@ public class AssinanteController(
             _logger.LogInformation("{Mensagem}. AtorId={AtorId} AssinanteId={AssinanteId}",
                 logMensagem, _currentUser.UserIdentity.Id, id);
 
-            return Ok(ParaModel(assinante, usuarios.FirstOrDefault(),
-                await ObterNomePlanoAsync(assinante.ASS_PLANO_ID, cancellationToken)));
+            return Ok(await ComAssinaturaAsync(ParaModel(assinante, usuarios.FirstOrDefault(),
+                await ObterNomePlanoAsync(assinante.ASS_PLANO_ID, cancellationToken)), cancellationToken));
         }
         catch (Exception ex)
         {
@@ -615,6 +630,33 @@ public class AssinanteController(
         a.ASS_EMAIL = m.ASS_EMAIL;
         a.ASS_TELEFONE = m.ASS_TELEFONE;
         a.ASS_TESTE_ATE = m.ASS_TESTE_ATE; // data passada é permitida (encerra o teste); ASS_ORIGEM do body é sempre ignorado
+    }
+
+    /// <summary>
+    /// Linha de assinatura que vale para cada conta (plano 34), no ambiente do Asaas em uso, numa consulta só. Vazio com o pagamento desligado.
+    /// </summary>
+    private async Task<Dictionary<Guid, Assinatura>> LinhasAtuaisAsync(List<Guid> ids, CancellationToken cancellationToken)
+    {
+        if (_asaasSettings.Ambiente is not { } ambiente || ids.Count == 0) return [];
+
+        var linhas = await _db.Assinaturas.AsNoTracking()
+            .Where(l => ids.Contains(l.ASN_ASSINANTE_ID) && l.ASN_AMBIENTE == (int)ambiente)
+            .OrderByDescending(l => l.CreatedAt)
+            .ToListAsync(cancellationToken);
+
+        return linhas.GroupBy(l => l.ASN_ASSINANTE_ID)
+            .ToDictionary(g => g.Key, g => AssinaturaExibicao.LinhaAtual([.. g])!);
+    }
+
+    private async Task<AssinanteModel> ComAssinaturaAsync(AssinanteModel model, CancellationToken cancellationToken)
+    {
+        var id = model.Id.GetValueOrDefault();
+        var linha = (await LinhasAtuaisAsync([id], cancellationToken)).GetValueOrDefault(id);
+        model.AssinaturaStatus = linha?.ASN_STATUS;
+        model.AssinaturaPagamento = AssinaturaExibicao.Pagamento(linha, DateOnly.FromDateTime(DateTime.Now));
+        model.AssinaturaPagoAte = linha?.ASN_PAGO_ATE;
+        model.AssinaturaPrimeiraCobranca = linha?.ASN_PRIMEIRA_COBRANCA;
+        return model;
     }
 
     private static AssinanteModel ParaModel(Assinante a, Usuario? u, string? planoNome) => new()

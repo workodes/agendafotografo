@@ -53,6 +53,12 @@
                         {{ textoTeste(assinante?.TesteDiasRestantes) }}
                     </span>
                 </span>
+                <span class="inline-flex flex-wrap items-center gap-2">
+                    <span class="text-secondary">Assinatura:</span>
+                    <span *ngIf="selo; else semAssinatura" class="rounded-xl px-3 py-1.5 text-xs font-semibold leading-tight"
+                        [ngClass]="selo.classe">{{ selo.texto }}</span>
+                    <ng-template #semAssinatura><span class="font-medium">Sem assinatura</span></ng-template>
+                </span>
             </div>
         </div>
 

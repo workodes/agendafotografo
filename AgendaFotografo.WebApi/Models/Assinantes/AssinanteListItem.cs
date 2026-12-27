@@ -1,4 +1,5 @@
 using AgendaFotografo.Domain.Enums;
+using AgendaFotografo.WebApi.Models.Assinatura;
 
 namespace AgendaFotografo.WebApi.Models.Assinantes;
 
@@ -27,4 +28,10 @@ public class AssinanteListItem
     public int? TesteDiasRestantes { get; set; }
     public bool ExigirTrocaSenha { get; set; }
     public DateTime? LastLogin { get; set; }
+
+    /// <summary>Assinatura no Asaas (plano 34), da linha que vale: nulos se nunca assinou ou com o pagamento desligado.</summary>
+    public StatusAssinatura? AssinaturaStatus { get; set; }
+    public SituacaoPagamento? AssinaturaPagamento { get; set; }
+    public DateOnly? AssinaturaPagoAte { get; set; }
+    public DateOnly? AssinaturaPrimeiraCobranca { get; set; }
 }

@@ -22,6 +22,58 @@ namespace AgendaFotografo.Infra.Data.Migrations
 
             MySqlModelBuilderExtensions.AutoIncrementColumns(modelBuilder);
 
+            modelBuilder.Entity("AgendaFotografo.Domain.Entities.AsaasEvento", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("char(36)");
+
+                    b.Property<string>("AEV_CLIENTE")
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<string>("AEV_CODIGO")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("varchar(150)");
+
+                    b.Property<DateTime?>("AEV_DATA")
+                        .HasColumnType("datetime");
+
+                    b.Property<string>("AEV_ERRO")
+                        .HasMaxLength(60)
+                        .HasColumnType("varchar(60)");
+
+                    b.Property<DateTime?>("AEV_PROCESSADO_EM")
+                        .HasColumnType("datetime");
+
+                    b.Property<DateTime?>("AEV_PROXIMA_TENTATIVA")
+                        .HasColumnType("datetime");
+
+                    b.Property<int>("AEV_TENTATIVAS")
+                        .HasColumnType("int");
+
+                    b.Property<string>("AEV_TIPO")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("varchar(80)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AEV_CODIGO")
+                        .IsUnique();
+
+                    b.HasIndex("AEV_PROCESSADO_EM", "AEV_PROXIMA_TENTATIVA");
+
+                    b.ToTable("ASAASEVENTOS", (string)null);
+                });
+
             modelBuilder.Entity("AgendaFotografo.Domain.Entities.Assinante", b =>
                 {
                     b.Property<Guid>("Id")
@@ -119,11 +171,17 @@ namespace AgendaFotografo.Infra.Data.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("varchar(50)");
 
+                    b.Property<DateOnly?>("ASN_PAGO_ATE")
+                        .HasColumnType("date");
+
                     b.Property<Guid>("ASN_PLANO_ID")
                         .HasColumnType("char(36)");
 
                     b.Property<DateOnly>("ASN_PRIMEIRA_COBRANCA")
                         .HasColumnType("date");
+
+                    b.Property<DateTime?>("ASN_PROXIMA_CONFERENCIA")
+                        .HasColumnType("datetime");
 
                     b.Property<int>("ASN_STATUS")
                         .HasColumnType("int");
@@ -146,6 +204,8 @@ namespace AgendaFotografo.Infra.Data.Migrations
 
                     b.HasIndex("ASN_AMBIENTE", "ASN_CODIGO")
                         .IsUnique();
+
+                    b.HasIndex("ASN_STATUS", "ASN_PROXIMA_CONFERENCIA");
 
                     b.HasIndex("ASN_ASSINANTE_ID", "ASN_AMBIENTE", "ASN_STATUS");
 

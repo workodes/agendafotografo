@@ -13,6 +13,17 @@ public class AsaasAvisoInicial(AsaasSettings settings, ILogger<AsaasAvisoInicial
             logger.LogWarning("Configuração do Asaas inválida: {Motivo}", problema);
         else
             logger.LogInformation("Asaas ligado. Ambiente={Ambiente}", settings.Ambiente);
+
+        // Endpoint dos avisos (plano 34): só interessa com o pagamento ligado
+        if (settings.Ambiente is not null)
+        {
+            if (settings.ProblemaWebhookToken is { } problemaToken)
+                logger.LogWarning("Avisos do Asaas desligados: {Motivo}", problemaToken);
+            else if (!settings.WebhookLigado)
+                logger.LogInformation("Token dos avisos do Asaas não configurado; endpoint dos avisos desligado.");
+            else
+                logger.LogInformation("Avisos do Asaas ligados.");
+        }
         return Task.CompletedTask;
     }
 

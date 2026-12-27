@@ -21,6 +21,8 @@ public class AssinaturaMap : BaseMap<Assinatura>
         builder.Property(x => x.ASN_CHECKOUT_LINK).HasMaxLength(500);
         builder.Property(x => x.ASN_CHECKOUT_VALIDADE).IsRequired().HasColumnType("datetime");
         builder.Property(x => x.ASN_CODIGO).HasMaxLength(50);
+        builder.Property(x => x.ASN_PAGO_ATE).HasColumnType("date");
+        builder.Property(x => x.ASN_PROXIMA_CONFERENCIA).HasColumnType("datetime");
 
         builder.HasOne(x => x.Assinante)
             .WithMany()
@@ -34,6 +36,8 @@ public class AssinaturaMap : BaseMap<Assinatura>
 
         builder.HasIndex(x => new { x.ASN_ASSINANTE_ID, x.ASN_AMBIENTE, x.ASN_STATUS });
         builder.HasIndex(x => x.ASN_PLANO_ID);
+        // Conferência diária (plano 34)
+        builder.HasIndex(x => new { x.ASN_STATUS, x.ASN_PROXIMA_CONFERENCIA });
         // Um Checkout e uma assinatura do Asaas pertencem a uma linha só, em cada ambiente (o MySQL aceita vários nulos em ASN_CODIGO)
         builder.HasIndex(x => new { x.ASN_AMBIENTE, x.ASN_CHECKOUT }).IsUnique();
         builder.HasIndex(x => new { x.ASN_AMBIENTE, x.ASN_CODIGO }).IsUnique();

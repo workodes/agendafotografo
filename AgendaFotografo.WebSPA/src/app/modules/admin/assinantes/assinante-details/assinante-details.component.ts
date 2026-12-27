@@ -20,6 +20,7 @@ import { AssinanteService } from 'app/services/assinante.service';
 import { ORIGEM_ASSINANTE_ROTULO } from 'app/models/enums/OrigemAssinante';
 import { TipoAssinante } from 'app/models/enums/TipoAssinante';
 import { formatarDataIso, parseDataIso } from 'app/utils/data-evento';
+import { SeloAssinatura, seloAssinatura } from 'app/utils/assinatura';
 import { testeEmAlerta, textoTeste } from 'app/utils/teste-gratis';
 import { GenericValidator } from 'app/utils/GenericValidator';
 import { emailTolerante } from 'app/utils/email-validator';
@@ -48,6 +49,8 @@ export class AssinanteDetailsComponent implements OnInit, OnDestroy {
     form: FormGroup;
     // Preenchido na edição (vem do resolver e é atualizado pelas ações Bloquear/Reativar/Redefinir).
     assinante?: Assinante;
+    /** Plano 34: só o `Obter` traz a assinatura; as ações da ficha não a mudam. */
+    selo: SeloAssinatura | null = null;
     readonly testeMin = new Date(2000, 0, 1);
     readonly testeMax = new Date(2100, 11, 31);
     readonly origemRotulo = ORIGEM_ASSINANTE_ROTULO;
@@ -105,6 +108,7 @@ export class AssinanteDetailsComponent implements OnInit, OnDestroy {
             this.planos = data['data']?.planos ?? [];
             if (assinante) {
                 this.assinante = assinante;
+                this.selo = seloAssinatura(assinante);
                 this._documentoAoAbrir = assinante.ASS_CPF_CNPJ ?? null;
                 this.aplicarDocumento(assinante);
                 this.form.reset({
@@ -119,6 +123,7 @@ export class AssinanteDetailsComponent implements OnInit, OnDestroy {
                 this.aplicarTeste(assinante);
             } else {
                 this.assinante = undefined;
+                this.selo = null;
                 this._documentoAoAbrir = null;
                 this.form.get('ASS_CPF_CNPJ')!.setValidators([GenericValidator.isValidCpfOrCnpj()]);
                 // Criado pelo Admin: o padrão é sem prazo.

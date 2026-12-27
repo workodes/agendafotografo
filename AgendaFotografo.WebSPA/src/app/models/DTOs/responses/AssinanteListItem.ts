@@ -1,4 +1,7 @@
 /* eslint-disable @typescript-eslint/naming-convention */
+import { SituacaoPagamento } from 'app/models/enums/SituacaoPagamento';
+import { StatusAssinatura } from 'app/models/enums/StatusAssinatura';
+
 export class AssinanteListItem {
     Id: string;
     ASS_NOME: string;
@@ -17,4 +20,12 @@ export class AssinanteListItem {
     /** Plano 24: nome do plano (também no Gratuito, plano 26). */
     PlanoNome?: string | null;
     TesteDiasRestantes?: number | null;
+    /** Plano 34, só saída (Listar e Obter): null = nunca assinou. */
+    AssinaturaStatus?: StatusAssinatura | null;
+    /** Só com assinatura Ativa ou Atrasada. */
+    AssinaturaPagamento?: SituacaoPagamento | null;
+    /** "AAAA-MM-DD" ou null. */
+    AssinaturaPagoAte?: string | null;
+    /** "AAAA-MM-DD" ou null. */
+    AssinaturaPrimeiraCobranca?: string | null;
 }

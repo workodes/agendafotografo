@@ -1,7 +1,8 @@
 /* eslint-disable @typescript-eslint/naming-convention */
+import { SituacaoPagamento } from 'app/models/enums/SituacaoPagamento';
 import { StatusAssinatura } from 'app/models/enums/StatusAssinatura';
 
-// Espelha SituacaoAssinaturaResponse (planos 32 e 33; GET Assinatura/Situacao e POST Assinatura/Conferir).
+// Espelha SituacaoAssinaturaResponse (planos 32 a 34; GET Assinatura/Situacao e POST Assinatura/Conferir).
 export interface SituacaoAssinatura {
     Disponivel: boolean;
     /** Motivo, quando não disponível. */
@@ -21,4 +22,8 @@ export interface SituacaoAssinatura {
     PrimeiraCobranca: string | null;
     /** A primeira cobrança é hoje pelo relógio da API (Brasília); não comparar com a data do aparelho. */
     CobrancaHoje: boolean;
+    /** Plano 34: null sem assinatura Ativa ou Atrasada. */
+    Pagamento: SituacaoPagamento | null;
+    /** "AAAA-MM-DD" ou null. */
+    PagoAte: string | null;
 }

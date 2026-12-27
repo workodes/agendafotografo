@@ -253,6 +253,10 @@ public static class Setup
         services.AddScoped<AsaasClientes>();
         // Assinatura pelo Checkout do Asaas (plano 33); usa a mesma trava por conta
         services.AddScoped<Assinaturas>();
+        // Avisos do Asaas (plano 34): sinal que acorda o processamento em segundo plano
+        services.AddSingleton<AsaasEventosSinal>();
+        // Rotina em segundo plano: avisos e conferência diária (ver CLAUDE.md, "Publicação (IIS)")
+        services.AddHostedService<AsaasEventosProcessador>();
 
         // Login/cadastro com Google: Google:ClientId (vazio = Google desligado). Validação do ID token só na API.
         services.AddSingleton(new GoogleSettings { ClientId = (configuration["Google:ClientId"] ?? string.Empty).Trim() });

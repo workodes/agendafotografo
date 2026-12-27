@@ -1,4 +1,7 @@
 /* eslint-disable @typescript-eslint/naming-convention */
+import { SituacaoPagamento } from 'app/models/enums/SituacaoPagamento';
+import { StatusAssinatura } from 'app/models/enums/StatusAssinatura';
+
 // AssinanteModel da API. Entrada: Id, ASS_NOME, ASS_CPF_CNPJ, ASS_EMAIL, ASS_TELEFONE, ASS_TESTE_ATE (e ASS_PLANO_ID só no Criar
 // e DocumentoAoAbrir só no Atualizar).
 // Só saída: ASS_ATIVO, ExigirTrocaSenha, LastLogin, CreatedAt (a API ignora na entrada).
@@ -27,6 +30,14 @@ export class Assinante {
     ASS_ORIGEM?: number;
     /** Só saída: null = sem prazo, 0 = encerrado. */
     TesteDiasRestantes?: number | null;
+    /** Plano 34, só saída (Listar e Obter): null = nunca assinou. */
+    AssinaturaStatus?: StatusAssinatura | null;
+    /** Só com assinatura Ativa ou Atrasada. */
+    AssinaturaPagamento?: SituacaoPagamento | null;
+    /** "AAAA-MM-DD" ou null. */
+    AssinaturaPagoAte?: string | null;
+    /** "AAAA-MM-DD" ou null. */
+    AssinaturaPrimeiraCobranca?: string | null;
     /** Só saída, só no Atualizar (plano 32): a ficha foi salva, mas o Asaas não foi atualizado. */
     AvisoAsaas?: string | null;
     /** Só entrada, só no Atualizar (plano 32): o ASS_CPF_CNPJ que a API devolveu à ficha (null = sem documento). */

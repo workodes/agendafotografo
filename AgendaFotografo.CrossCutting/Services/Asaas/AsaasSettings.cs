@@ -6,6 +6,7 @@ namespace AgendaFotografo.CrossCutting.Services.Asaas;
 /// Configuração do Asaas (plano 31). Seção <c>Asaas</c>: <c>ApiKey</c> (sempre vazia no appsettings.json; User Secrets no computador e
 /// <c>Asaas__ApiKey</c> no servidor) e <c>UrlBase</c> (vazia = Sandbox). Sem chave, o pagamento fica desligado. A conferência é feita aqui,
 /// antes de qualquer chamada: com <see cref="ProblemaConfiguracao"/> preenchido, nada sai para o Asaas. A chave nunca vai a logs nem a respostas.
+/// <c>WebhookToken</c> (plano 34) é o segredo que o Asaas manda nos avisos; mesma regra da chave: vazio no appsettings.json, nunca em logs.
 /// </summary>
 public class AsaasSettings
 {
@@ -18,8 +19,9 @@ public class AsaasSettings
     private const string MsgEndereco = "O endereço do Asaas configurado não é válido.";
     private const string MsgChave = "A chave do Asaas está incompleta ou em formato inesperado. Confira se o $ do início foi mantido.";
 
-    public AsaasSettings(string? apiKey, string? urlBase)
+    public AsaasSettings(string? apiKey, string? urlBase, string? webhookToken = null)
     {
+        WebhookToken = (webhookToken ?? string.Empty).Trim();
         ApiKey = (apiKey ?? string.Empty).Trim();
         var url = (urlBase ?? string.Empty).Trim();
         UrlBase = url.Length == 0 ? UrlSandbox : url;
@@ -28,7 +30,28 @@ public class AsaasSettings
     public string ApiKey { get; }
     public string UrlBase { get; }
 
+    /// <summary>Token dos avisos (webhook). Só serve se <see cref="WebhookLigado"/>.</summary>
+    public string WebhookToken { get; }
+
     public bool Ligado => ApiKey.Length > 0;
+
+    /// <summary>
+    /// Motivo (sem o valor) pelo qual o token configurado não serve: 32 a 255 caracteres ASCII sem espaços e diferente da chave.
+    /// Nulo quando está vazio (não configurado) ou está certo.
+    /// </summary>
+    public string? ProblemaWebhookToken
+    {
+        get
+        {
+            if (WebhookToken.Length == 0) return null;
+            if (WebhookToken.Length is < 32 or > 255) return "O token dos avisos precisa ter de 32 a 255 caracteres.";
+            if (WebhookToken.Any(c => c is <= ' ' or > '~')) return "O token dos avisos não pode ter espaço, quebra de linha nem acento.";
+            return string.Equals(WebhookToken, ApiKey, StringComparison.Ordinal) ? "O token dos avisos não pode ser igual à chave do Asaas." : null;
+        }
+    }
+
+    /// <summary>O endpoint dos avisos só existe com o pagamento ligado e válido e o token configurado e válido.</summary>
+    public bool WebhookLigado => Ambiente is not null && WebhookToken.Length > 0 && ProblemaWebhookToken is null;
 
     /// <summary>Endereço oficial do <see cref="UrlBase"/> (com ou sem barra no fim); nulo se não for um dos dois. Só ele recebe a chave.</summary>
     public string? UrlOficial
@@ -66,7 +89,7 @@ public class AsaasSettings
     public static string Nome(AmbienteAsaas ambiente) => ambiente == AmbienteAsaas.Producao ? "Produção" : "Sandbox";
 
     public static AsaasSettings Ler(IConfiguration configuration) =>
-        new(configuration["Asaas:ApiKey"], configuration["Asaas:UrlBase"]);
+        new(configuration["Asaas:ApiKey"], configuration["Asaas:UrlBase"], configuration["Asaas:WebhookToken"]);
 
     private AmbienteAsaas AmbienteDoEndereco() => UrlOficial == UrlProducao ? AmbienteAsaas.Producao : AmbienteAsaas.Sandbox;
 

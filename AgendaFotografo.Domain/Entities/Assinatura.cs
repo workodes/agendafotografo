@@ -8,6 +8,15 @@ namespace AgendaFotografo.Domain.Entities;
 /// </summary>
 public class Assinatura : BaseEntity
 {
+    /// <summary>
+    /// Assinatura vigente: existe no Asaas, em dia ou em atraso (plano 34). Definição única; enquanto houver uma, a conta não recebe outro
+    /// link de pagamento. Em consulta do EF, usar <c>StatusVigentes.Contains(...)</c> (o tipo de interface evita o <c>Contains</c> de span,
+    /// que o EF 9 não traduz).
+    /// </summary>
+    public static readonly IReadOnlyList<StatusAssinatura> StatusVigentes = [StatusAssinatura.Ativa, StatusAssinatura.Atrasada];
+
+    public static bool EhVigente(StatusAssinatura status) => StatusVigentes.Contains(status);
+
     public Guid ASN_ASSINANTE_ID { get; set; }
     public Assinante? Assinante { get; set; }
 
@@ -40,4 +49,10 @@ public class Assinatura : BaseEntity
 
     /// <summary>Código da assinatura no Asaas (<c>sub_...</c>). Nulo enquanto ela não foi vista.</summary>
     public string? ASN_CODIGO { get; set; }
+
+    /// <summary>Último dia coberto por cobrança paga (plano 34). Nulo = nenhuma paga vista. Nunca é derrubado por falha de consulta.</summary>
+    public DateOnly? ASN_PAGO_ATE { get; set; }
+
+    /// <summary>Quando a conferência diária deve olhar esta conta de novo (plano 34).</summary>
+    public DateTime? ASN_PROXIMA_CONFERENCIA { get; set; }
 }

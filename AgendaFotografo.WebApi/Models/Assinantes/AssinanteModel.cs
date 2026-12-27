@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using AgendaFotografo.Domain.Enums;
+using AgendaFotografo.WebApi.Models.Assinatura;
 
 namespace AgendaFotografo.WebApi.Models.Assinantes;
 
@@ -53,4 +54,10 @@ public class AssinanteModel
 
     /// <summary>Somente saída, só no Atualizar (plano 32): texto quando a ficha foi salva mas o Asaas não foi atualizado.</summary>
     public string? AvisoAsaas { get; set; }
+
+    /// <summary>Assinatura no Asaas (plano 34), da linha que vale, somente saída: nulos se nunca assinou ou com o pagamento desligado.</summary>
+    public StatusAssinatura? AssinaturaStatus { get; set; }
+    public SituacaoPagamento? AssinaturaPagamento { get; set; }
+    public DateOnly? AssinaturaPagoAte { get; set; }
+    public DateOnly? AssinaturaPrimeiraCobranca { get; set; }
 }

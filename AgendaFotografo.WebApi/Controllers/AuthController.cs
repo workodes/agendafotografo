@@ -380,7 +380,7 @@ public class AuthController(UserManager<Usuario> userManager, IConfiguration con
 
             if (testeAte is not null && _asaasSettings.Ambiente is { } ambiente
                 && await _db.Assinaturas.AsNoTracking().AnyAsync(a => a.ASN_ASSINANTE_ID == assinanteId && a.ASN_AMBIENTE == (int)ambiente
-                    && (a.ASN_STATUS == StatusAssinatura.Ativa || a.ASN_STATUS == StatusAssinatura.Atrasada), cancellationToken))
+                    && Assinatura.StatusVigentes.Contains(a.ASN_STATUS), cancellationToken))
                 testeAte = null;
 
             MarcarSemCache();

@@ -112,6 +112,10 @@ Cada etapa é construída, revisada e testada antes da seguinte. Até a etapa 7 
 - Docs: [Checkout com assinatura](https://docs.asaas.com/docs/checkout-com-assinatura-recorrente.md), [Dados do cliente](https://docs.asaas.com/docs/como-informar-os-dados-do-cliente.md), [Link e retorno](https://docs.asaas.com/docs/link-do-checkout-e-redirecionamento-do-cliente.md), [Referência](https://docs.asaas.com/reference/criar-novo-checkout.md), [Cartões de teste](https://docs.asaas.com/docs/testando-pagamento-com-cartão-de-crédito.md)
 
 ### Etapa 4: Webhooks (plano 34)
+
+> **Ajustes do plano 34 (27/12/2026)**, que valem sobre o texto abaixo: o **conteúdo do aviso não é guardado** (traz final e token do cartão);
+> `ASAASEVENTOS` fica só com código, tipo, cliente, datas, tentativas e nome curto do erro. A **conferência diária cobre todas as assinaturas
+> vigentes** (Ativa ou Atrasada), e não só as perto de bloquear, além das canceladas com mês pago e das que ficaram aguardando o pagamento.
 - Endpoint anônimo que confere o cabeçalho `asaas-access-token`, grava o aviso e responde 200. O processamento é em segundo plano.
 - Aviso repetido é ignorado pelo código único. Envio configurado como sequencial.
 - Só o status 200 conta como entregue. Após 15 falhas seguidas o Asaas pausa a fila, e avisos com mais de 14 dias são apagados.

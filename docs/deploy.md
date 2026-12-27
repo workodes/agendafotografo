@@ -52,6 +52,7 @@ Definidas em *Environment* do serviço Compose no Dokploy (ou num `.env` local).
 | `AGENDA_IA_LIMITE_DIARIO` | Não | `100` | `IA__LimiteDiario` | mensagens por assinante por dia |
 | `AGENDA_ASAAS_APIKEY` | Não | vazio (pagamento desligado) | `Asaas__ApiKey` | segredo do Asaas: só no Environment do Dokploy, entre aspas simples (ver "Pagamentos (Asaas)") |
 | `AGENDA_ASAAS_URLBASE` | Não | `https://api-sandbox.asaas.com/v3` | `Asaas__UrlBase` | produção: `https://api.asaas.com/v3` (só com a chave de produção) |
+| `AGENDA_ASAAS_WEBHOOK_TOKEN` | Não | vazio (avisos desligados) | `Asaas__WebhookToken` | segredo dos avisos do Asaas; vazio até a etapa 7 (ver "Pagamentos (Asaas)") |
 | `AGENDA_MAIL_REMETENTE` | Não | vazio (e-mail desligado) | `MailSettings__Mail` | endereço do remetente, do domínio verificado no provedor |
 | `AGENDA_MAIL_USUARIO` | Não | vazio (usa o remetente) | `MailSettings__Usuario` | login do SMTP, quando for diferente do remetente (ver "E-mails da conta") |
 | `AGENDA_MAIL_SENHA` | Não | vazio (e-mail desligado) | `MailSettings__Password` | segredo do SMTP: só no Environment do Dokploy |
@@ -70,7 +71,30 @@ funciona como antes. A API sobe mesmo com a configuração errada: o motivo apar
 - Chave e endereço precisam ser do mesmo ambiente: `https://api-sandbox.asaas.com/v3` ou `https://api.asaas.com/v3`. Outro endereço é recusado.
 - O Asaas mostra a chave uma única vez e expira de vez a que ficar 6 meses sem uso. Guardar num gerenciador de senhas.
 
-**Permissões da chave**: `CUSTOMER:READ` e `CUSTOMER:WRITE` (plano 32); `CHECKOUT:WRITE` e `SUBSCRIPTION:READ` (plano 33).
+**Permissões da chave**: `CUSTOMER:READ` e `CUSTOMER:WRITE` (plano 32); `CHECKOUT:WRITE` e `SUBSCRIPTION:READ` (plano 33); leitura de
+cobranças, provavelmente `PAYMENT:READ` (plano 34; na conferência do Sandbox a chave usada já tinha o acesso, mas o nome da permissão não foi
+conferido no painel).
+
+### Avisos do Asaas (webhook, plano 34)
+
+O Asaas avisa a API quando algo muda numa conta. O aviso é só uma campainha: a API guarda o código, responde 200 e depois consulta o Asaas.
+Endpoint anônimo `POST /api/AsaasWebhook/Receber`, protegido pelo cabeçalho `asaas-access-token`. O `nginx.conf` não muda.
+
+- **Token** (`Asaas:WebhookToken`): criar com `openssl rand -hex 32`. Precisa de 32 a 255 caracteres, sem espaços, e ser diferente da chave. No
+  computador: `dotnet user-secrets set "Asaas:WebhookToken" '<token>' --project AgendaFotografo.WebApi`. Nunca no `appsettings.json`, no compose,
+  nas docs ou no git. Vazio ou inválido (ou pagamento desligado) = o endpoint responde 404; o motivo, sem o valor, sai no log da subida.
+- **No servidor, `AGENDA_ASAAS_WEBHOOK_TOKEN` fica vazio até a etapa 7**, e nenhum webhook de produção é cadastrado antes disso.
+- **Cadastro**, à mão no painel do Asaas (o e-mail é obrigatório e recebe o aviso de fila pausada): URL do sistema + `/api/AsaasWebhook/Receber`
+  (em produção `https://quemclica.com.br/api/AsaasWebhook/Receber`, **sem `www`**: o `www` redireciona e o Asaas não segue redirecionamento),
+  o mesmo token, envio **sequencial** e os eventos do desenho (`docs/superpowers/specs/2026-12-22-pagamento-asaas-design.md`), mais
+  `PAYMENT_DELETED`, `PAYMENT_PARTIALLY_REFUNDED`, `PAYMENT_CHARGEBACK_DISPUTE` e `PAYMENT_AWAITING_CHARGEBACK_REVERSAL`.
+- **Fila pausada** (o Asaas para de enviar depois de falhas seguidas): corrigir a causa (URL, token, API fora do ar; ver o log e as respostas
+  no painel) e reativar a fila do webhook no painel do Asaas. O Asaas guarda os avisos por 14 dias.
+- **No computador**: o Asaas só alcança a máquina por túnel, que deve levar apenas a um repassador temporário que aceita
+  `POST /api/AsaasWebhook/Receber` (roteiro no plano 34). **Nunca** direto para a porta 5289: a API local usa o banco compartilhado.
+- **Segundo plano**: com a chave configurada, a API processa os avisos e, uma vez por dia por conta, confere as assinaturas no Asaas (mesmo sem
+  o token dos avisos). Só **um** computador ou servidor com a chave por banco: a trava é em memória. No Docker nada a mais a configurar; no IIS,
+  ver "Publicação (IIS)" no `CLAUDE.md` da WebApi.
 
 **Endereço de retorno** (plano 33): depois do pagamento o Asaas volta para `MailSettings:UrlSistema` (`AGENDA_URL_SISTEMA`; vazio =
 `https://quemclica.com.br`). Precisa ser `https` e não pode ser `localhost`: o Asaas recusa, e a API nem abre o pagamento (o motivo vai ao log).
