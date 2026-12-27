@@ -125,6 +125,7 @@ public class Assinaturas(
             && PodeReaproveitar(aberta, planoId, conta.PlanoValor, data,
                 conta.ASS_ASAAS_AMBIENTE == amb ? conta.ASS_ASAAS_CLIENTE : null, amb, Agora);
 
+        var cobranca = vigente?.ASN_PRIMEIRA_COBRANCA ?? primeiraCobranca;
         return new SituacaoAssinaturaResponse
         {
             Disponivel = mensagem is null,
@@ -138,7 +139,8 @@ public class Assinaturas(
             PrecisaTelefone = AsaasClientes.TelefoneComDdd(conta.ASS_TELEFONE) is null,
             PrecisaEndereco = !reaproveita,
             Status = linha?.ASN_STATUS,
-            PrimeiraCobranca = vigente?.ASN_PRIMEIRA_COBRANCA ?? primeiraCobranca
+            PrimeiraCobranca = cobranca,
+            CobrancaHoje = cobranca == DateOnly.FromDateTime(Agora)
         };
     }
 
@@ -154,8 +156,8 @@ public class Assinaturas(
     }
 
     /// <summary>
-    /// Confere no Asaas e atualiza a linha (volta do pagamento ou botão). Usa o cliente já gravado: nunca cria, altera nem cancela nada no
-    /// Asaas. Lança se a consulta falhar, se houver pendência ou se existir assinatura sem linha no banco.
+    /// Confere no Asaas e atualiza a linha (volta do pagamento ou botão). Usa o cliente já gravado: nunca cria nem altera nada no Asaas, e
+    /// só cancela o Checkout que sobrou de uma conta já com assinatura. Lança se a consulta falhar, se houver pendência ou se existir assinatura sem linha no banco.
     /// </summary>
     public async Task ConferirAsync(Guid assinanteId, CancellationToken cancellationToken)
     {
@@ -209,8 +211,7 @@ public class Assinaturas(
 
         // 4. Checkout em aberto: reaproveitar ou fechar
         var aguardando = Aguardando(linhas);
-        if (aguardando is not null && !string.IsNullOrEmpty(aguardando.ASN_CHECKOUT_LINK)
-            && Agora <= aguardando.ASN_CHECKOUT_VALIDADE + MargemParaDarPorFechado)
+        if (aguardando is not null && EmAberto(aguardando))
         {
             if (PodeReaproveitar(aguardando, planoId, conta.PlanoValor, primeiraCobranca, cliente, ambiente, Agora))
                 return aguardando.ASN_CHECKOUT_LINK!;
@@ -340,6 +341,12 @@ public class Assinaturas(
             throw new Exception(MsgPendencia);
         }
 
+        // Assinatura que não veio do Checkout em aberto (ex.: criada à mão no painel): fecha o Checkout antes de aceitá-la, para ninguém pagar
+        // os dois
+        if (ativas.Count == 1 && aguardando is not null && aguardando.ASN_CHECKOUT != ativas[0].CheckoutSession
+            && EmAberto(aguardando))
+            await FecharSobrandoAsync(assinanteId, aguardando);
+
         var mudou = false;
 
         // Linha Ativa cuja assinatura foi removida ou encerrada
@@ -381,6 +388,26 @@ public class Assinaturas(
 
         if (mudou) await GravarAsync();
         return ativas.Count == 1;
+    }
+
+    /// <summary>
+    /// Fecha o Checkout que sobrou de uma conta já com assinatura. Sem confirmação, nada é gravado e a próxima conferência tenta de novo
+    /// (passados 10 minutos da validade, ele é dado por fechado). Sem o cancelamento da requisição: o pedido feito precisa ser registrado.
+    /// </summary>
+    private async Task FecharSobrandoAsync(Guid assinanteId, Assinatura aguardando)
+    {
+        try
+        {
+            await asaasClient.CancelarCheckoutAsync(aguardando.ASN_CHECKOUT, CancellationToken.None);
+        }
+        catch (AsaasException ex)
+        {
+            Registrar(assinanteId, "CancelarCheckoutSobrando", ex);
+            throw new Exception(MsgEmAndamento);
+        }
+
+        aguardando.ASN_CHECKOUT_LINK = null;
+        await GravarAsync();
     }
 
     private async Task<string> GarantirClienteAsync(Guid assinanteId, string? documento, ContatoAsaas contato,
@@ -452,6 +479,10 @@ public class Assinaturas(
 
     private static Assinatura? Aguardando(List<Assinatura> linhas) =>
         linhas.FirstOrDefault(l => l.ASN_STATUS == StatusAssinatura.Aguardando);
+
+    /// <summary>Pode ainda ser pago: tem link e não passaram 10 minutos da validade.</summary>
+    private bool EmAberto(Assinatura linha) =>
+        !string.IsNullOrEmpty(linha.ASN_CHECKOUT_LINK) && Agora <= linha.ASN_CHECKOUT_VALIDADE + MargemParaDarPorFechado;
 
     /// <summary>Sem o cancelamento da requisição: o que o Asaas já fez precisa ficar registrado.</summary>
     private Task GravarAsync() => unitOfWork.SaveChangesAsync(CancellationToken.None);

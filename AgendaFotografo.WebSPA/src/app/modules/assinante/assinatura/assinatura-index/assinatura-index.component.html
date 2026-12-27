@@ -44,11 +44,11 @@
                             O prazo para pagar terminou. Espere cerca de 10 minutos e tente de novo.
                         </p>
                         <ng-container *ngTemplateOutlet="plano"></ng-container>
-                        <p *ngIf="aviso">{{ aviso }}</p>
-                        <button mat-flat-button color="primary" type="button" class="min-h-[44px] w-full" [disabled]="enviando" (click)="continuar()">
+                        <p *ngIf="aviso && !pendencia">{{ aviso }}</p>
+                        <button *ngIf="!pendencia" mat-flat-button color="primary" type="button" class="min-h-[44px] w-full" [disabled]="enviando" (click)="continuar()">
                             {{ enviando ? 'Abrindo o pagamento' : 'Assinar' }}
                         </button>
-                        <p *ngIf="soConfirmaCartao && !faltamDados" class="text-sm text-secondary">
+                        <p *ngIf="soConfirmaCartao && !faltamDados && !pendencia" class="text-sm text-secondary">
                             A página do Asaas fala em "Pagar", mas hoje só confirma o seu cartão.
                         </p>
                     </div>
@@ -59,10 +59,10 @@
 
                         <div *ngIf="form.controls.ASS_CPF_CNPJ.enabled" class="flex flex-col gap-2">
                             <mat-form-field appearance="fill" floatLabel="always" subscriptSizing="dynamic" class="fuse-mat-rounded fuse-mat-dense w-full">
-                                    <mat-label>CPF/CNPJ</mat-label>
-                                    <input matInput formControlName="ASS_CPF_CNPJ" required mask="000.000.000-00||00.000.000/0000-00" inputmode="numeric" autocomplete="off" aria-describedby="assinatura-documento-texto">
-                                    <mat-error>{{ mensagemCampo('ASS_CPF_CNPJ') }}</mat-error>
-                                </mat-form-field>
+                                <mat-label>CPF/CNPJ</mat-label>
+                                <input matInput formControlName="ASS_CPF_CNPJ" required mask="000.000.000-00||00.000.000/0000-00" inputmode="numeric" autocomplete="off" aria-describedby="assinatura-documento-texto">
+                                <mat-error>{{ mensagemCampo('ASS_CPF_CNPJ') }}</mat-error>
+                            </mat-form-field>
                             <p id="assinatura-documento-texto" class="text-sm text-secondary">
                                 Este documento também liga sua conta às equipes: você verá os eventos em que um coordenador escalou este CPF ou CNPJ.
                                 Depois de salvo, só o suporte pode alterar.
@@ -96,15 +96,15 @@
                                 </mat-form-field>
                                 <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
                                     <mat-form-field appearance="fill" floatLabel="always" subscriptSizing="dynamic" class="fuse-mat-rounded fuse-mat-dense w-full min-w-0">
-                                    <mat-label>Número</mat-label>
-                                    <input matInput formControlName="Numero" required maxlength="10" autocomplete="on">
-                                    <mat-error>{{ mensagemCampo('Numero') }}</mat-error>
-                                </mat-form-field>
+                                        <mat-label>Número</mat-label>
+                                        <input matInput formControlName="Numero" required maxlength="10" autocomplete="on">
+                                        <mat-error>{{ mensagemCampo('Numero') }}</mat-error>
+                                    </mat-form-field>
                                     <mat-form-field appearance="fill" floatLabel="always" subscriptSizing="dynamic" class="fuse-mat-rounded fuse-mat-dense w-full min-w-0 sm:col-span-2">
-                                    <mat-label>Complemento (opcional)</mat-label>
-                                    <input matInput formControlName="Complemento" maxlength="100" autocomplete="address-line2">
-                                    <mat-error>{{ mensagemCampo('Complemento') }}</mat-error>
-                                </mat-form-field>
+                                        <mat-label>Complemento (opcional)</mat-label>
+                                        <input matInput formControlName="Complemento" maxlength="100" autocomplete="address-line2">
+                                        <mat-error>{{ mensagemCampo('Complemento') }}</mat-error>
+                                    </mat-form-field>
                                 </div>
                                 <mat-form-field appearance="fill" floatLabel="always" subscriptSizing="dynamic" class="fuse-mat-rounded fuse-mat-dense w-full">
                                     <mat-label>Bairro</mat-label>

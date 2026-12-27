@@ -723,14 +723,28 @@ foco e aba bloqueada (abre na mesma). Só front-end. Não passou pelo revisor.
   Verificado no navegador com as respostas da assinatura simuladas (computador e 360 px). Não passou pelo revisor.
 - **Aba do pagamento com a marca**: o texto solto "Abrindo o pagamento" passava pouca confiança. Agora mostra logo, "Preparando seu
   pagamento", quem é o Asaas, o plano e o valor. Verificado no navegador com a resposta simulada (computador e 360 px).
+- **Pagamento real do colaborador no Sandbox** (`teste.p500x33`, 27/12): assinatura ativa no Asaas e primeira cobrança pendente para
+  21/01/2027, como o previsto.
+- **Menores da revisão, resolvidos em 27/12/2026** (sem passar pelo revisor):
+  1. Assinatura que não veio do Checkout em aberto: a API fecha o Checkout antes de aceitá-la. Sem confirmação do Asaas, nada é gravado e a
+     próxima conferência tenta de novo. Testado no Sandbox com uma assinatura criada à mão (removida no fim).
+  2. Conta que ficou indisponível com o pagamento aberto: a tela confere ao carregar e, na volta com sucesso, espera a confirmação.
+  3. `CobrancaHoje` vem da API; a tela não usa mais a data do aparelho.
+  4. Telefone da conta com DDD inexistente ou formato errado conta como falta de telefone: a tela pede outro, e o da conta não muda.
+  5. "Encontramos uma pendência..." e "Sua conta já tem uma assinatura." aparecem sozinhas, sem "Confirmando" e sem botão.
+  6. O `retorno` só sai da URL depois da primeira resposta da API.
+  8. Texto repetido e indentação, corrigidos.
+  Tela verificada no navegador com as respostas simuladas.
 
 ### Pendências ao fechar (25/12/2026)
-1. Não vistos: o texto "A confirmação do pagamento pode levar alguns minutos." (só aparece no dia da cobrança) e o pagamento concluído pela
-   conta sem telefone (`teste.semfone33`).
+1. ~~Pagamento pela conta sem telefone e cobrança no dia~~: pago pelo colaborador em 27/12/2026 (`teste.semfone33`). Assinatura ativa e
+   cobrança de R$ 27,00 confirmada no Asaas, e a conta passou a Ativa no sistema. O botão de volta do Asaas caiu na tela 404 porque o
+   retorno usa `https://quemclica.com.br`, que ainda não tem esta tela (o Asaas recusa `localhost`). Conferir a volta de novo depois de publicar.
 2. ~~Menu do Organizador quebra em várias linhas~~: corrigido em 25/12/2026. O cabeçalho também passava da largura da tela entre 960 e
    1535 px. Medido de 959 a 1920 px, com sessão simulada: uma linha e nada cortado, no Organizador e no Individual.
-3. Menores da revisão em aberto: 1 a 6 e 8. O 7 (textos do `CLAUDE.md` da WebApi) foi corrigido no fechamento.
-4. Até a etapa 7, não criar assinatura à mão no painel do Asaas para conta com Checkout aberto: pode haver cobrança dupla.
+3. ~~Menores da revisão~~: resolvidos em 27/12/2026 (ver acima); o 7 já tinha sido corrigido no fechamento.
+4. Até a etapa 7, evitar criar assinatura à mão no painel do Asaas para conta com Checkout aberto: o Checkout só é fechado quando a conta
+   abre "Minha assinatura" ou clica em "Assinar"; até lá, ainda pode ser pago.
 5. Itens 1 a 3 do desenho: webhook com cobrança futura (necessário para o plano 34), nova tentativa na renovação e troca de cartão pela
    fatura (perguntar ao suporte do Asaas; os planos 35 e 36 só fecham com a resposta).
 6. Para o plano 37: conta bloqueada (`ASS_ATIVO`) com assinatura ativa, e nome exibido na conta de produção do Asaas.

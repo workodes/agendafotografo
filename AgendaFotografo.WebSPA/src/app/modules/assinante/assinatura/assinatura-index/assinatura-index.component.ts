@@ -13,10 +13,11 @@ import { Subscription } from 'rxjs';
 import { AssinarModel } from 'app/models/DTOs/requests/AssinarModel';
 import { SituacaoAssinatura } from 'app/models/DTOs/responses/SituacaoAssinatura';
 import { PaginaCabecalhoComponent } from 'app/modules/shared/components/pagina-cabecalho/pagina-cabecalho.component';
+import { StatusAssinatura } from 'app/models/enums/StatusAssinatura';
 import { AssinaturaService } from 'app/services/assinatura.service';
 import { desenharAbaPagamento, prepararLogo } from 'app/utils/aba-pagamento';
-import { avisoPrimeiraCobranca, estadoAssinatura, EstadoAssinatura, linkPagamentoSeguro, textoErroAssinatura } from 'app/utils/assinatura';
-import { formatarData, hojeIso } from 'app/utils/data-evento';
+import { avisoPrimeiraCobranca, estadoAssinatura, EstadoAssinatura, linkPagamentoSeguro, precisaSuporte, textoErroAssinatura } from 'app/utils/assinatura';
+import { formatarData } from 'app/utils/data-evento';
 import { rodandoComoApp } from 'app/layout/common/instalar-app/instalar-app.component';
 import { GenericValidator } from 'app/utils/GenericValidator';
 import { formatarMoeda } from 'app/utils/moeda';
@@ -89,6 +90,8 @@ export class AssinaturaIndexComponent implements OnInit, OnDestroy {
     retorno: Retorno | null = null;
     /** Voltou do Asaas com o pagamento feito: a espera é pela confirmação, não pelo pagamento. */
     voltouPago = false;
+    /** Só o suporte resolve: some o botão e fica a mensagem da API. */
+    pendencia = false;
 
     private _consulta?: Subscription;
     private _envio?: Subscription;
@@ -111,16 +114,16 @@ export class AssinaturaIndexComponent implements OnInit, OnDestroy {
 
     /** Quando é a primeira cobrança. */
     get aviso(): string {
-        return avisoPrimeiraCobranca(this.situacao?.PrimeiraCobranca ?? null);
+        return avisoPrimeiraCobranca(this.situacao?.PrimeiraCobranca ?? null, this.cobrancaHoje);
     }
 
     get cobrancaHoje(): boolean {
-        return this.situacao?.PrimeiraCobranca?.slice(0, 10) === hojeIso();
+        return !!this.situacao?.CobrancaHoje;
     }
 
     /** Hoje o Asaas só confirma o cartão, mas a página dele fala em pagar. */
     get soConfirmaCartao(): boolean {
-        return !!this.situacao?.PrimeiraCobranca && this.situacao.PrimeiraCobranca.slice(0, 10) > hojeIso();
+        return !!this.situacao?.PrimeiraCobranca && !this.situacao.CobrancaHoje;
     }
 
     /** Falta algum dado para abrir o pagamento. */
@@ -177,6 +180,7 @@ export class AssinaturaIndexComponent implements OnInit, OnDestroy {
         this._consulta?.unsubscribe();
         this._consulta = this._service.Situacao().subscribe({
             next: situacao => {
+                this.limparRetornoDaUrl();
                 this.aplicar(situacao);
                 this.carregando = false;
                 if (this.voltouPago && (this.estado === 'nova' || this.estado === 'aguardando')) {
@@ -252,7 +256,12 @@ export class AssinaturaIndexComponent implements OnInit, OnDestroy {
             },
             error: error => {
                 this.fecharAba();
+                this.pendencia = false;
                 this.erro = textoErroAssinatura(error, 'Não foi possível abrir o pagamento agora. Tente de novo em alguns minutos.');
+                if (precisaSuporte(this.erro)) {
+                    this.pendencia = true;
+                    this.passo = 'resumo';
+                }
                 if (this.passo === 'espera') {
                     this.passo = 'resumo';
                 }
@@ -322,7 +331,9 @@ export class AssinaturaIndexComponent implements OnInit, OnDestroy {
                 this.pararVigia();
             } else if (passou > VIGIA_DURACAO_MS) {
                 this.pararVigia();
+                this.voltouPago = false;
                 this.passo = 'resumo';
+                this.aplicar(this.situacao!);
             } else if (!document.hidden && (passou <= VIGIA_RAPIDA_MS || Date.now() - this._ultimaConferencia >= VIGIA_LENTA_MS)) {
                 this.conferirEmSilencio();
             }
@@ -336,7 +347,8 @@ export class AssinaturaIndexComponent implements OnInit, OnDestroy {
 
     // Confere no Asaas sem travar a tela. Na espera, o erro só aparece depois de algumas falhas seguidas.
     private conferirEmSilencio(): void {
-        const falta = this.estado === 'aguardando' || this.passo === 'espera';
+        // Também com a conta indisponível: o Admin pode ter mudado o plano ou o prazo com o pagamento aberto.
+        const falta = this.situacao?.Status === StatusAssinatura.Aguardando || this.passo === 'espera';
         if (this.enviando || this.carregando || !falta || Date.now() - this._ultimaConferencia < CONFERENCIA_MINIMO_MS) {
             return;
         }
@@ -345,13 +357,21 @@ export class AssinaturaIndexComponent implements OnInit, OnDestroy {
         this._silenciosa = this._service.Conferir().subscribe({
             next: situacao => {
                 this._falhas = 0;
-                this.erro = this.passo === 'espera' ? '' : this.erro;
+                this.erro = this.passo === 'espera' || this.pendencia ? '' : this.erro;
+                this.pendencia = false;
                 this.aplicar(situacao);
             },
             error: error => {
+                const texto = textoErroAssinatura(error, '');
+                if (precisaSuporte(texto)) {
+                    this.pendencia = true;
+                    this.passo = 'resumo';
+                    this.erro = texto;
+                    return;
+                }
                 this._falhas++;
                 if (this.passo === 'espera' && this._falhas >= FALHAS_PARA_AVISAR) {
-                    this.erro = textoErroAssinatura(error, 'Não foi possível conferir agora. Vamos continuar tentando.');
+                    this.erro = 'Não foi possível conferir agora. Vamos continuar tentando.';
                 }
             },
         });
@@ -371,13 +391,20 @@ export class AssinaturaIndexComponent implements OnInit, OnDestroy {
         };
     }
 
-    // O `retorno` só diz o que conferir e que mensagem mostrar; sai da URL depois de lido.
+    // O `retorno` só diz o que conferir e que mensagem mostrar. Sai da URL só depois da primeira resposta: se a sessão cair
+    // antes, ele volta com o login.
     private lerRetorno(): void {
         const valor = this._route.snapshot.queryParamMap.get('retorno');
         if (valor === null) {
             return;
         }
         this.retorno = valor === 'sucesso' || valor === 'cancelado' || valor === 'expirado' ? valor : null;
+    }
+
+    private limparRetornoDaUrl(): void {
+        if (!this._route.snapshot.queryParamMap.has('retorno')) {
+            return;
+        }
         this._router.navigate([], {
             relativeTo: this._route,
             queryParams: { retorno: null },
@@ -394,7 +421,7 @@ export class AssinaturaIndexComponent implements OnInit, OnDestroy {
             next: situacao => {
                 this.aplicar(situacao);
                 this.enviando = false;
-                if (depoisDeErro && this.faltamDados) {
+                if (depoisDeErro && this.faltamDados && !this.pendencia) {
                     this.passo = 'dados';
                 }
             },
@@ -405,6 +432,10 @@ export class AssinaturaIndexComponent implements OnInit, OnDestroy {
     private aplicar(situacao: SituacaoAssinatura): void {
         this.situacao = situacao;
         this.estado = estadoAssinatura(situacao);
+        // Acabou de pagar, mas a conta deixou de ser assinável: espera a confirmação em vez de dizer que não há cobrança.
+        if (this.voltouPago && this.estado === 'indisponivel' && situacao.Status === StatusAssinatura.Aguardando) {
+            this.estado = 'aguardando';
+        }
 
         // Já tem assinatura (ou não pode assinar): nada mais a pedir nem a esperar.
         if (this.estado !== 'nova' && this.estado !== 'aguardando') {
@@ -413,6 +444,7 @@ export class AssinaturaIndexComponent implements OnInit, OnDestroy {
             this.voltouPago = false;
             if (this.estado === 'ativa') {
                 this.erro = '';
+                this.pendencia = false;
             }
         }
 

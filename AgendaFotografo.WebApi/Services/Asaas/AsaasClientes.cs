@@ -194,9 +194,24 @@ public class AsaasClientes(
         return digitos!;
     }
 
-    /// <summary>Telefone com DDD (10 ou 11 dígitos), só dígitos; nulo se vazio ou em outro formato.</summary>
+    private static readonly HashSet<string> Ddds =
+    [
+        "11", "12", "13", "14", "15", "16", "17", "18", "19", "21", "22", "24", "27", "28", "31", "32", "33", "34", "35", "37", "38",
+        "41", "42", "43", "44", "45", "46", "47", "48", "49", "51", "53", "54", "55", "61", "62", "63", "64", "65", "66", "67", "68", "69",
+        "71", "73", "74", "75", "77", "79", "81", "82", "83", "84", "85", "86", "87", "88", "89",
+        "91", "92", "93", "94", "95", "96", "97", "98", "99"
+    ];
+
+    /// <summary>
+    /// Telefone que o Asaas pode aceitar, só dígitos: DDD existente e celular de 11 dígitos começando em 9 ou fixo de 10 começando em 2 a 5.
+    /// Senão, nulo: a conta conta como sem telefone, e a tela pede outro (o da conta não é alterado).
+    /// </summary>
     public static string? TelefoneComDdd(string? telefone) =>
-        AssinanteCadastro.SomenteDigitosOuNulo(telefone) is { Length: 10 or 11 } digitos ? digitos : null;
+        AssinanteCadastro.SomenteDigitosOuNulo(telefone) is { Length: 10 or 11 } digitos
+            && Ddds.Contains(digitos[..2])
+            && (digitos.Length == 11 ? digitos[2] == '9' : digitos[2] is >= '2' and <= '5')
+            ? digitos
+            : null;
 
     private static AsaasClienteDados MontarDados(Guid assinanteId, Conta conta, string? documento, ContatoAsaas? contato = null)
     {

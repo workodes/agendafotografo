@@ -17,7 +17,7 @@ public class SituacaoAssinaturaResponse
     /// <summary>Conta sem CPF/CNPJ.</summary>
     public bool PrecisaDocumento { get; set; }
 
-    /// <summary>Conta sem telefone. O número nunca sai na resposta.</summary>
+    /// <summary>Conta sem telefone utilizável (vazio, DDD inexistente ou número em formato errado). O número nunca sai na resposta.</summary>
     public bool PrecisaTelefone { get; set; }
 
     /// <summary>Falso só quando há um Checkout aberto que pode ser reaproveitado.</summary>
@@ -28,4 +28,7 @@ public class SituacaoAssinaturaResponse
 
     /// <summary>Calculada; com assinatura Ativa, a contratada. Sai como "AAAA-MM-DD".</summary>
     public DateOnly? PrimeiraCobranca { get; set; }
+
+    /// <summary>A primeira cobrança é hoje, no horário do servidor (Brasília), que é o que vale; o relógio do aparelho pode estar em outro dia.</summary>
+    public bool CobrancaHoje { get; set; }
 }

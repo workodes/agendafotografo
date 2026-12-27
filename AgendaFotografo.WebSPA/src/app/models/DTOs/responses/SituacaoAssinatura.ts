@@ -11,7 +11,7 @@ export interface SituacaoAssinatura {
     PlanoValor: number;
     /** Conta sem CPF/CNPJ. */
     PrecisaDocumento: boolean;
-    /** Conta sem telefone. O número nunca vem na resposta. */
+    /** Conta sem telefone utilizável. O número nunca vem na resposta. */
     PrecisaTelefone: boolean;
     /** Falso só quando há um pagamento aberto que pode ser reaproveitado. */
     PrecisaEndereco: boolean;
@@ -19,4 +19,6 @@ export interface SituacaoAssinatura {
     Status: StatusAssinatura | null;
     /** "AAAA-MM-DD" (data sem hora: nunca usar new Date(texto)). */
     PrimeiraCobranca: string | null;
+    /** A primeira cobrança é hoje pelo relógio da API (Brasília); não comparar com a data do aparelho. */
+    CobrancaHoje: boolean;
 }

@@ -21,11 +21,11 @@ Situação no Asaas Sandbox depois do teste do plano 33 (25/12/2026): `teste.cli
 
 Contas criadas pelo Admin em 25/12/2026 para a segunda rodada do teste do plano 33 (plano Individual de teste, senha temporária já trocada pela senha padrão de teste; os planos "Teste 33" foram inativados no fim, fora da landing):
 - teste.anual33@agendafotografo.test ("Teste 33 anual"; sem assinatura)
-- teste.p499x33@agendafotografo.test ("Teste 33 R$ 4,99"; sem assinatura)
-- teste.p500x33@agendafotografo.test ("Teste 33 R$ 5,00"; fim do teste em 20/01/2027; Checkout não pago)
+- teste.p499x33@agendafotografo.test (movida para "Fotógrafo" em 27/12/2026; assinatura de teste criada e removida no Sandbox)
+- teste.p500x33@agendafotografo.test ("Teste 33 R$ 5,00"; fim do teste em 20/01/2027; assinatura paga pelo colaborador em 27/12/2026)
 - teste.preco33@agendafotografo.test (assinatura criada no Sandbox com o plano "Teste 33 preco"; a conta foi movida depois para "Teste 33 R$ 4,99")
 - teste.vencido33@agendafotografo.test ("Teste 33 R$ 5,00"; teste encerrado em 20/12/2026; Checkout não pago)
-- teste.semfone33@agendafotografo.test (sem telefone; Checkout não confirmado; movida para "Teste 33 R$ 4,99")
+- teste.semfone33@agendafotografo.test (sem telefone; movida para "Fotógrafo" em 27/12/2026, com o teste encerrado em 20/12/2026: primeira cobrança no dia)
 
 As senhas de A e B (redefinidas em 05/11/2026) ficam fora do projeto, em
 `C:\GitHub\EKANDMH\agendafotografo-wip\senhas-teste.txt` (pasta irmã do repositório, fora do git)

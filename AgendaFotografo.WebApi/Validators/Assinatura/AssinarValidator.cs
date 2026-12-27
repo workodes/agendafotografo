@@ -1,5 +1,6 @@
 using AgendaFotografo.CrossCutting.FluentValidation.RuleExtensions;
 using AgendaFotografo.WebApi.Models.Assinatura;
+using AgendaFotografo.WebApi.Services.Asaas;
 using FluentValidation;
 
 namespace AgendaFotografo.WebApi.Validators.Assinatura;
@@ -12,11 +13,13 @@ namespace AgendaFotografo.WebApi.Validators.Assinatura;
 public class AssinarValidator : AbstractValidator<AssinarModel>
 {
     public const string MsgFaltaContato = "Informe telefone e endereço para continuar.";
+    public const string MsgTelefone = "Telefone inválido. Informe o DDD e o número.";
 
     public AssinarValidator()
     {
         RuleFor(x => x.ASS_CPF_CNPJ!).CpfOuCnpjValido().When(x => !string.IsNullOrWhiteSpace(x.ASS_CPF_CNPJ));
-        RuleFor(x => x.Telefone!).TelefoneValido().When(x => !string.IsNullOrWhiteSpace(x.Telefone));
+        RuleFor(x => x.Telefone!).Must(t => AsaasClientes.TelefoneComDdd(t) is not null).WithMessage(MsgTelefone)
+            .When(x => !string.IsNullOrWhiteSpace(x.Telefone));
 
         When(TemAlgumCampoDeEndereco, () =>
         {

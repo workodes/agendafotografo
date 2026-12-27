@@ -1,7 +1,7 @@
 // Regras puras da tela "Minha assinatura" (plano 33).
 import { SituacaoAssinatura } from 'app/models/DTOs/responses/SituacaoAssinatura';
 import { StatusAssinatura } from 'app/models/enums/StatusAssinatura';
-import { formatarData, hojeIso } from './data-evento';
+import { formatarData } from './data-evento';
 
 export type EstadoAssinatura = 'indisponivel' | 'nova' | 'aguardando' | 'ativa' | 'atrasada';
 
@@ -18,13 +18,13 @@ export function estadoAssinatura(s: SituacaoAssinatura): EstadoAssinatura {
     }
 }
 
-/** Quando é a primeira cobrança, em uma frase. `hoje` é a data local ("AAAA-MM-DD"). */
-export function avisoPrimeiraCobranca(data: string | null, hoje: string = hojeIso()): string {
+/** Quando é a primeira cobrança, em uma frase. `hoje` vem da API (`CobrancaHoje`): o aparelho pode estar em outro dia. */
+export function avisoPrimeiraCobranca(data: string | null, hoje: boolean): string {
     const formatada = formatarData(data);
     if (!formatada) {
         return '';
     }
-    return data!.slice(0, 10) <= hoje
+    return hoje
         ? 'A primeira cobrança é hoje.'
         : `Hoje nada é cobrado. A primeira cobrança será em ${formatada}.`;
 }
@@ -45,6 +45,11 @@ export function linkPagamentoSeguro(link: string | null | undefined): string | n
     } catch {
         return null;
     }
+}
+
+/** A assinatura precisa do suporte: insistir não resolve. Textos exatos da API (`Assinaturas.MsgPendencia` e `MsgJaTemAssinatura`). */
+export function precisaSuporte(texto: string): boolean {
+    return texto === 'Encontramos uma pendência na sua assinatura. Fale com o suporte.' || texto === 'Sua conta já tem uma assinatura.';
 }
 
 /** Texto da API (400, 403 e 429; uma mensagem por linha). Nos demais erros (rede, proxy), a mensagem padrão. */
