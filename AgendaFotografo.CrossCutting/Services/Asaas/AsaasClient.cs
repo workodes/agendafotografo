@@ -119,7 +119,7 @@ public class AsaasClient(HttpClient http, AsaasSettings settings, ILogger<AsaasC
     {
         var checkout = await EnviarJsonAsync<AsaasCheckout>(HttpMethod.Post, "checkouts", dados, cancellationToken);
         ConferirCodigo(checkout.Id);
-        if (!LinkDoCheckoutValido(checkout.Link))
+        if (!LinkDoAsaasValido(checkout.Link))
             throw Falha(AsaasTipoErro.SemResposta, MsgRespostaIlegivel, null, "LinkInvalido");
         return checkout;
     }
@@ -166,6 +166,17 @@ public class AsaasClient(HttpClient http, AsaasSettings settings, ILogger<AsaasC
     }
 
     /// <summary>
+    /// Remove a assinatura (plano 36). Sem repetição, e a resposta não é usada: remoção e falta de resposta se confirmam com
+    /// <see cref="ObterAssinaturaAsync"/> (<c>Deleted</c>). Repetir numa já removida também responde 200.
+    /// </summary>
+    public async Task RemoverAssinaturaAsync(string codigo, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(codigo);
+        using var resposta = await EnviarAsync(HttpMethod.Delete, $"subscriptions/{Uri.EscapeDataString(codigo)}", null,
+            TempoLimiteCliente, HttpCompletionOption.ResponseContentRead, lerDescricaoDoErro: false, cancellationToken);
+    }
+
+    /// <summary>
     /// Cobranças de uma assinatura (plano 34), inclusive as de uma removida. Até 100 (mais de 8 anos de mensalidades): lista incompleta
     /// (<c>hasMore</c>), item incompleto ou de outra assinatura é falha.
     /// </summary>
@@ -183,10 +194,10 @@ public class AsaasClient(HttpClient http, AsaasSettings settings, ILogger<AsaasC
     }
 
     /// <summary>
-    /// Só <c>https</c>, na porta padrão, sem usuário e com o host exato do ambiente em uso. Espaço, barra invertida ou caractere fora do
+    /// Vale para o link do Checkout e para o da fatura (plano 36). Só <c>https</c>, na porta padrão, sem usuário e com o host exato do ambiente em uso. Espaço, barra invertida ou caractere fora do
     /// ASCII recusam o link, porque o navegador pode lê-lo de outro jeito. 500 é o tamanho da coluna <c>ASN_CHECKOUT_LINK</c>.
     /// </summary>
-    private bool LinkDoCheckoutValido(string? link)
+    public bool LinkDoAsaasValido(string? link)
     {
         if (link is null || link.Length > 500 || link.Any(c => c is <= ' ' or > '~' or '\\')) return false;
         if (!link.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) return false;

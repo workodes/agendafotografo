@@ -74,7 +74,8 @@ funciona como antes. A API sobe mesmo com a configuração errada: o motivo apar
 
 **Permissões da chave**: `CUSTOMER:READ` e `CUSTOMER:WRITE` (plano 32); `CHECKOUT:WRITE` e `SUBSCRIPTION:READ` (plano 33); leitura de
 cobranças, provavelmente `PAYMENT:READ` (plano 34; na conferência do Sandbox a chave usada já tinha o acesso, mas o nome da permissão não foi
-conferido no painel).
+conferido no painel); remoção de assinatura (plano 36), provavelmente `SUBSCRIPTION:WRITE` (no Sandbox a chave usada já tinha o acesso; nome não
+conferido no painel). Sem ela, o cancelamento e a troca de cartão não concluem: conferir antes de produção.
 
 ### Avisos do Asaas (webhook, plano 34)
 
@@ -102,7 +103,7 @@ Endpoint anônimo `POST /api/AsaasWebhook/Receber`, protegido pelo cabeçalho `a
 No computador, deixar vazio e abrir à mão `http://localhost:4200/assinante/assinatura?retorno=sucesso`.
 
 **Bloqueio por falta de pagamento** (plano 35, `AGENDA_ASAAS_BLOQUEIO`): **deixar `false` em produção até os planos 36 e 37 estarem no ar.** Quem
-tem assinatura atrasada ainda não consegue pagar pela tela, e as contas atuais com teste vencido precisam antes de aviso e prazo novo. Ao
+tem assinatura atrasada só paga pela tela depois do plano 36 (back-end e tela), e as contas atuais com teste vencido precisam antes de aviso e prazo novo. Ao
 ligar, toda conta já vencida é bloqueada e recebe uma vez o e-mail de bloqueio (com o e-mail configurado). Só `true` liga, e só com a chave do
 Asaas válida; o estado aparece no log de subida.
 

@@ -63,6 +63,48 @@ public class AssinaturaController(
             return await ResponderSituacaoAsync(assinanteId, cancellationToken);
         }, cancellationToken);
 
+    /// <summary>Cancela a assinatura e devolve a situação (plano 36). Repetir não dá erro.</summary>
+    [HttpPost]
+    [EnableRateLimiting(Setup.PoliticaAssinatura)]
+    public Task<IActionResult> Cancelar(CancellationToken cancellationToken) =>
+        ExecutarAsync(async assinanteId =>
+        {
+            await _assinaturas.CancelarAsync(assinanteId, cancellationToken);
+            return await ResponderSituacaoAsync(assinanteId, cancellationToken);
+        }, cancellationToken);
+
+    /// <summary>Encerra a assinatura em atraso sem fatura pagável e devolve o link do pagamento novo (plano 36, Ajuste 1).</summary>
+    [HttpPost]
+    [EnableRateLimiting(Setup.PoliticaAssinatura)]
+    public async Task<IActionResult> VoltarAAssinar([FromBody] AssinarModel model, CancellationToken cancellationToken)
+    {
+        if (model is null) return BadRequest("Dados inválidos.");
+
+        return await ExecutarAsync(async assinanteId =>
+            Ok(new AssinarResponse { Link = await _assinaturas.VoltarAAssinarAsync(assinanteId, model, cancellationToken) }),
+            cancellationToken);
+    }
+
+    /// <summary>Devolve o link do Checkout que troca o cartão (plano 36).</summary>
+    [HttpPost]
+    [EnableRateLimiting(Setup.PoliticaAssinatura)]
+    public Task<IActionResult> TrocarCartao(CancellationToken cancellationToken) =>
+        ExecutarAsync(async assinanteId =>
+            Ok(new AssinarResponse { Link = await _assinaturas.TrocarCartaoAsync(assinanteId, cancellationToken) }), cancellationToken);
+
+    /// <summary>Devolve o link da fatura vencida (plano 36).</summary>
+    [HttpPost]
+    [EnableRateLimiting(Setup.PoliticaAssinatura)]
+    public Task<IActionResult> Fatura(CancellationToken cancellationToken) =>
+        ExecutarAsync(async assinanteId =>
+            Ok(new AssinarResponse { Link = await _assinaturas.ObterFaturaAsync(assinanteId, cancellationToken) }), cancellationToken);
+
+    /// <summary>Cobranças da conta, lidas do Asaas na hora (plano 36).</summary>
+    [HttpGet]
+    [EnableRateLimiting(Setup.PoliticaAssinatura)]
+    public Task<IActionResult> Historico(CancellationToken cancellationToken) =>
+        ExecutarAsync(async assinanteId => Ok(await _assinaturas.ObterHistoricoAsync(assinanteId, cancellationToken)), cancellationToken);
+
     private async Task<IActionResult> ResponderSituacaoAsync(Guid assinanteId, CancellationToken cancellationToken)
     {
         var situacao = await _assinaturas.ObterSituacaoAsync(assinanteId, cancellationToken);

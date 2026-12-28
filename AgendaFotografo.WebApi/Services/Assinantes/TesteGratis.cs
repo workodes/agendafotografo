@@ -5,7 +5,7 @@ namespace AgendaFotografo.WebApi.Services.Assinantes;
 /// <summary>
 /// Ponto único da regra do teste grátis. A data "teste até" não tem hora e vale até o fim do dia; o dia do cadastro conta como o 1º dia.
 /// "Hoje" é sempre passado por quem chama (<c>DateOnly.FromDateTime(DateTime.Now)</c>; o Dockerfile fixa TZ=America/Sao_Paulo).
-/// Nesta entrega o prazo vencido não bloqueia nada.
+/// O bloqueio por prazo vencido não é decidido aqui: é do <see cref="AcessoConta"/> (plano 35), desligado por padrão.
 /// </summary>
 public static class TesteGratis
 {
@@ -22,11 +22,16 @@ public static class TesteGratis
     public static bool PlanoTemTeste(Guid planoId, decimal valor) => valor > 0 && planoId != PlanosPadrao.GratuitoId;
 
     /// <summary>
-    /// Primeira cobrança da assinatura (plano 33): teste valendo (inclusive no último dia) = o dia seguinte ao fim; teste vencido = hoje;
-    /// nulo = conta sem prazo, que não assina.
+    /// Primeira cobrança da assinatura (planos 33 e 36): a maior data entre hoje, o dia seguinte ao fim do teste e o "pago até" da conta
+    /// (quem cancela e volta não paga o mesmo mês duas vezes). Teste nulo = conta sem prazo, que não assina.
     /// </summary>
-    public static DateOnly? PrimeiraCobranca(DateOnly? testeAte, DateOnly hoje)
-        => testeAte is null ? null : testeAte.Value >= hoje ? testeAte.Value.AddDays(1) : hoje;
+    /// <param name="pagoAte">Maior "pago até" da conta no ambiente em uso; nulo = nada pago.</param>
+    public static DateOnly? PrimeiraCobranca(DateOnly? testeAte, DateOnly hoje, DateOnly? pagoAte)
+    {
+        if (testeAte is not { } fim) return null;
+        var data = fim >= hoje ? fim.AddDays(1) : hoje;
+        return pagoAte > data ? pagoAte : data;
+    }
 
     /// <summary>Último dia do teste: hoje + (dias - 1).</summary>
     public static DateOnly CalcularTesteAte(DateOnly hoje, int dias) => hoje.AddDays(dias - 1);

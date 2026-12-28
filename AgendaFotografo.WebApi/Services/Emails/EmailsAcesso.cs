@@ -13,7 +13,9 @@ namespace AgendaFotografo.WebApi.Services.Emails;
 /// E-mails de acesso (plano 35): teste terminando, pagamento não confirmado e acesso bloqueado. Chamado de hora em hora pela rotina
 /// <c>AsaasEventosProcessador</c>. Só com o bloqueio ativo E o e-mail ligado (senão não envia nem marca), para conta ativa com e-mail
 /// confirmado. Quem decide o que avisar é o <see cref="AcessoConta"/>. A marca <c>ASS_ULTIMO_AVISO</c> é gravada antes de enfileirar, por
-/// atualização condicional, e desfeita se a fila recusar. Log só com quantidades, <c>AssinanteId</c> e tipo do erro.
+/// atualização condicional, e desfeita (só se ainda for a mesma) se a fila recusar ou se o envio falhar sem entregar; a nova tentativa é na
+/// rodada seguinte. Cada rodada enfileira no máximo <see cref="MaximoPorRodada"/>, porque a fila é a mesma do "Esqueci minha senha", e a
+/// seguinte continua de onde parou (<see cref="RodizioEmailsAcesso"/>). Log só com quantidades, <c>AssinanteId</c> e tipo do erro.
 /// </summary>
 public class EmailsAcesso(
     EfDbContext db,
@@ -22,9 +24,17 @@ public class EmailsAcesso(
     FilaEmail fila,
     IEmailService emailService,
     AsaasSettings settings,
+    RodizioEmailsAcesso rodizio,
+    IServiceScopeFactory escopos,
     ILogger<EmailsAcesso> logger)
 {
     private const int ContasPorLeitura = 200;
+
+    /// <summary>
+    /// E-mails de acesso por rodada (1 h). Mesmo com o SMTP estourando o tempo (30 s por envio), a fila esvazia em cerca de 10 minutos,
+    /// antes de vencer um código de 15 minutos.
+    /// </summary>
+    public const int MaximoPorRodada = 20;
 
     /// <summary>Duas referências até esta distância são a mesma ocasião (a cobrança é mensal).</summary>
     public const int DiasDaMesmaOcasiao = 15;
@@ -40,17 +50,29 @@ public class EmailsAcesso(
         var ids = await Candidatas(ambiente).ToListAsync(cancellationToken);
         var enfileirados = 0;
 
+        // Começa depois da última conta enfileirada e dá a volta: quem falha sempre não segura as outras
+        ids.Sort();
+        var inicio = ids.FindIndex(id => id.CompareTo(rodizio.UltimaConta) > 0);
+        if (inicio > 0) ids = [.. ids.Skip(inicio), .. ids.Take(inicio)];
+
         foreach (var lote in ids.Chunk(ContasPorLeitura))
         {
+            if (enfileirados >= MaximoPorRodada) break;
             var acessos = await acessoConta.ObterVariasAsync(lote, cancellationToken);
-            foreach (var (assinanteId, acesso) in acessos)
+            foreach (var assinanteId in lote)
             {
+                if (enfileirados >= MaximoPorRodada) break;
+                if (!acessos.TryGetValue(assinanteId, out var acesso)) continue;
                 if (TipoDe(acesso) is not { } tipo || acesso.Referencia is not { } referencia) continue;
                 try
                 {
                     var enviado = await EnviarContaAsync(assinanteId, tipo, referencia, acesso, cancellationToken);
                     if (enviado is null) return; // fila cheia: a próxima rodada tenta de novo
-                    if (enviado.Value) enfileirados++;
+                    if (enviado.Value)
+                    {
+                        enfileirados++;
+                        rodizio.UltimaConta = assinanteId;
+                    }
                 }
                 catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
                 {
@@ -140,11 +162,39 @@ public class EmailsAcesso(
             return false;
 
         if (fila.Enfileirar(new EmailMensagem(usuario.Email!, conta.ASS_NOME, email.Assunto, email.Html, email.Texto, tipo.ToString(),
-                usuario.Id)))
+                usuario.Id, AoFalhar(escopos, logger, assinanteId, marca, anterior))))
             return true;
 
-        await db.Assinantes.Where(a => a.Id == assinanteId && a.ASS_ULTIMO_AVISO == marca)
-            .ExecuteUpdateAsync(s => s.SetProperty(a => a.ASS_ULTIMO_AVISO, anterior), CancellationToken.None);
+        await DesfazerMarcaAsync(db, assinanteId, marca, anterior);
         return null;
     }
+
+    /// <summary>Roda depois da rodada, já sem o escopo dela: abre o próprio e não captura nada deste serviço.</summary>
+    private static Func<Task> AoFalhar(IServiceScopeFactory escopos, ILogger logger, Guid assinanteId, string marca, string? anterior) =>
+        async () =>
+        {
+            try
+            {
+                await using var escopo = escopos.CreateAsyncScope();
+                await DesfazerMarcaAsync(escopo.ServiceProvider.GetRequiredService<EfDbContext>(), assinanteId, marca, anterior);
+            }
+            catch (Exception ex)
+            {
+                logger.LogError("Falha ao desfazer a marca do e-mail de acesso. AssinanteId={AssinanteId} Erro={Erro}",
+                    assinanteId, ex.GetType().Name);
+            }
+        };
+
+    /// <summary>Só desfaz se a marca ainda for a gravada por este envio.</summary>
+    private static Task DesfazerMarcaAsync(EfDbContext contexto, Guid assinanteId, string marca, string? anterior) =>
+        contexto.Assinantes.Where(a => a.Id == assinanteId && a.ASS_ULTIMO_AVISO == marca)
+            .ExecuteUpdateAsync(s => s.SetProperty(a => a.ASS_ULTIMO_AVISO, anterior), CancellationToken.None);
+}
+
+/// <summary>
+/// Última conta enfileirada pelos e-mails de acesso (singleton, em memória: uma só instância da API). Reiniciar volta ao começo.
+/// </summary>
+public class RodizioEmailsAcesso
+{
+    public Guid UltimaConta { get; set; }
 }

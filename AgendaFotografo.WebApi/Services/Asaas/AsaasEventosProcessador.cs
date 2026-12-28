@@ -257,7 +257,7 @@ public class AsaasEventosProcessador(
 
     /// <summary>
     /// Conferência diária: até 20 contas com conferência vencida (nula = vencida), uma por vez. Entram as vigentes, as canceladas com mês pago
-    /// ainda valendo e as Aguardando cujo Checkout venceu há mais de 10 minutos e menos de 2 dias (aviso perdido de quem pagou e não voltou).
+    /// ainda valendo ou alteradas nos últimos 2 dias (plano 36) e as Aguardando cujo Checkout venceu há mais de 10 minutos e menos de 2 dias (aviso perdido de quem pagou e não voltou).
     /// Cada conferência marca a próxima (24 h; 1 h se falhar), então nada é consultado a cada minuto.
     /// </summary>
     private async Task<bool> ConferirContasAsync(int ambiente, CancellationToken cancellationToken)
@@ -275,7 +275,8 @@ public class AsaasEventosProcessador(
                 .Where(l => l.ASN_AMBIENTE == ambiente
                     && (l.ASN_PROXIMA_CONFERENCIA == null || l.ASN_PROXIMA_CONFERENCIA <= agora)
                     && (Assinatura.StatusVigentes.Contains(l.ASN_STATUS)
-                        || (l.ASN_STATUS == StatusAssinatura.Cancelada && l.ASN_PAGO_ATE >= hoje)
+                        // Cancelada há pouco entra mesmo sem mês pago: um pagamento aprovado junto com o cancelamento não se perde
+                        || (l.ASN_STATUS == StatusAssinatura.Cancelada && (l.ASN_PAGO_ATE >= hoje || l.UpdatedAt >= vencidoDesde))
                         || (l.ASN_STATUS == StatusAssinatura.Aguardando
                             && l.ASN_CHECKOUT_VALIDADE <= vencidoAte && l.ASN_CHECKOUT_VALIDADE >= vencidoDesde)))
                 .GroupBy(l => l.ASN_ASSINANTE_ID)

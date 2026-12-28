@@ -15,10 +15,11 @@ public static class AssinaturaExibicao
             ?? linhas.FirstOrDefault();
 
     /// <summary>Nulo sem assinatura Ativa ou Atrasada.</summary>
-    public static SituacaoPagamento? Pagamento(Assinatura? linha, DateOnly hoje)
+    /// <param name="pagoAte">Maior "pago até" da conta: depois de trocar o cartão ou assinar de novo, o mês já pago está na linha anterior.</param>
+    public static SituacaoPagamento? Pagamento(Assinatura? linha, DateOnly hoje, DateOnly? pagoAte)
         => linha is null || !Assinatura.EhVigente(linha.ASN_STATUS) ? null
             : linha.ASN_STATUS == StatusAssinatura.Atrasada ? SituacaoPagamento.EmAtraso
-            : linha.ASN_PAGO_ATE >= hoje ? SituacaoPagamento.Confirmado
+            : pagoAte >= hoje ? SituacaoPagamento.Confirmado
             : linha.ASN_PAGO_ATE is null && linha.ASN_PRIMEIRA_COBRANCA > hoje ? SituacaoPagamento.Agendado
             : SituacaoPagamento.EmConfirmacao;
 }

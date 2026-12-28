@@ -153,10 +153,10 @@ public class AssinanteController(
                 if (item.ASS_TIPO == TipoAssinante.Fotografo) item.ASS_TESTE_ATE = null;
                 item.TesteDiasRestantes = TesteGratis.DiasRestantes(item.ASS_TESTE_ATE, hoje);
 
-                var linha = assinaturas.GetValueOrDefault(item.Id);
+                var (linha, pagoAte) = assinaturas.GetValueOrDefault(item.Id);
                 item.AssinaturaStatus = linha?.ASN_STATUS;
-                item.AssinaturaPagamento = AssinaturaExibicao.Pagamento(linha, hoje);
-                item.AssinaturaPagoAte = linha?.ASN_PAGO_ATE;
+                item.AssinaturaPagamento = AssinaturaExibicao.Pagamento(linha, hoje, pagoAte);
+                item.AssinaturaPagoAte = pagoAte;
                 item.AssinaturaPrimeiraCobranca = linha?.ASN_PRIMEIRA_COBRANCA;
             }
 
@@ -638,9 +638,10 @@ public class AssinanteController(
     }
 
     /// <summary>
-    /// Linha de assinatura que vale para cada conta (plano 34), no ambiente do Asaas em uso, numa consulta só. Vazio com o pagamento desligado.
+    /// Linha de assinatura que vale para cada conta (plano 34) e o maior "pago até" dela (plano 36), no ambiente do Asaas em uso, numa consulta
+    /// só. Vazio com o pagamento desligado.
     /// </summary>
-    private async Task<Dictionary<Guid, Assinatura>> LinhasAtuaisAsync(List<Guid> ids, CancellationToken cancellationToken)
+    private async Task<Dictionary<Guid, (Assinatura? Linha, DateOnly? PagoAte)>> LinhasAtuaisAsync(List<Guid> ids, CancellationToken cancellationToken)
     {
         if (_asaasSettings.Ambiente is not { } ambiente || ids.Count == 0) return [];
 
@@ -650,16 +651,16 @@ public class AssinanteController(
             .ToListAsync(cancellationToken);
 
         return linhas.GroupBy(l => l.ASN_ASSINANTE_ID)
-            .ToDictionary(g => g.Key, g => AssinaturaExibicao.LinhaAtual([.. g])!);
+            .ToDictionary(g => g.Key, g => (AssinaturaExibicao.LinhaAtual([.. g]), g.Max(l => l.ASN_PAGO_ATE)));
     }
 
     private async Task<AssinanteModel> ComAssinaturaAsync(AssinanteModel model, CancellationToken cancellationToken)
     {
         var id = model.Id.GetValueOrDefault();
-        var linha = (await LinhasAtuaisAsync([id], cancellationToken)).GetValueOrDefault(id);
+        var (linha, pagoAte) = (await LinhasAtuaisAsync([id], cancellationToken)).GetValueOrDefault(id);
         model.AssinaturaStatus = linha?.ASN_STATUS;
-        model.AssinaturaPagamento = AssinaturaExibicao.Pagamento(linha, DateOnly.FromDateTime(DateTime.Now));
-        model.AssinaturaPagoAte = linha?.ASN_PAGO_ATE;
+        model.AssinaturaPagamento = AssinaturaExibicao.Pagamento(linha, DateOnly.FromDateTime(DateTime.Now), pagoAte);
+        model.AssinaturaPagoAte = pagoAte;
         model.AssinaturaPrimeiraCobranca = linha?.ASN_PRIMEIRA_COBRANCA;
         return model;
     }

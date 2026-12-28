@@ -13,6 +13,11 @@ public class AsaasCobranca
 
     public string? Subscription { get; set; }
     public bool Deleted { get; set; }
+
+    public decimal? Value { get; set; }
+
+    /// <summary>Página da fatura (plano 36). Só pode sair da API depois de <c>AsaasClient.LinkDoAsaasValido</c>.</summary>
+    public string? InvoiceUrl { get; set; }
 }
 
 /// <summary>Resposta de <c>GET payments</c>.</summary>

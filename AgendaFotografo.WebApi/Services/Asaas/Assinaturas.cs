@@ -1,3 +1,4 @@
+using System.Globalization;
 using AgendaFotografo.CrossCutting.Services.Asaas;
 using AgendaFotografo.CrossCutting.Services.Asaas.Models;
 using AgendaFotografo.Domain.Entities;
@@ -44,6 +45,22 @@ public class Assinaturas(
     public const string MsgEmAndamento = "Há um pagamento em andamento. Aguarde alguns minutos e confira de novo.";
     public const string MsgCheckoutRecusado = "O Asaas não aceitou os dados. Confira telefone, CEP e endereço e tente de novo.";
     public const string MsgFalha = "Não foi possível abrir o pagamento agora. Tente de novo em alguns minutos.";
+    public const string MsgSemConfirmacao = "Não conseguimos confirmar o cancelamento. Tente de novo em alguns minutos.";
+    public const string MsgSemAssinatura = "Sua conta não tem uma assinatura ativa.";
+    public const string MsgTrocaEmAtraso = "Há um pagamento em atraso. Pague a fatura antes de trocar o cartão.";
+    public const string MsgTrocaEmConfirmacao = "Há um pagamento em confirmação. Tente trocar o cartão depois.";
+    public const string MsgTrocaPerto = "A próxima cobrança é em {0}. Troque o cartão depois dela.";
+    public const string MsgTrocaJaFeita = "Seu cartão já foi trocado.";
+    public const string MsgSemFatura = "Não há fatura para pagar. Para voltar, assine de novo.";
+    public const string MsgPagamentoConfirmado = "Seu pagamento já foi confirmado.";
+    public const string MsgHaFatura = "Há uma fatura para pagar. Use Pagar fatura.";
+    public const string MsgHistorico = "Não foi possível carregar os pagamentos agora. Tente de novo em alguns minutos.";
+
+    /// <summary>Dias mínimos até a próxima cobrança para trocar o cartão: dão tempo de repetir a remoção que falhar.</summary>
+    public const int DiasParaTrocarCartao = 2;
+
+    /// <summary>Máximo de cobranças no histórico.</summary>
+    public const int LimiteHistorico = 24;
 
     private static readonly TimeSpan Validade = TimeSpan.FromMinutes(AsaasCheckoutDados.MinutosParaExpirar);
     private static readonly TimeSpan MargemParaReaproveitar = TimeSpan.FromMinutes(5);
@@ -124,7 +141,8 @@ public class Assinaturas(
 
         var linha = AssinaturaExibicao.LinhaAtual(linhas);
         var vigente = linha is not null && Assinatura.EhVigente(linha.ASN_STATUS) ? linha : null;
-        var primeiraCobranca = TesteGratis.PrimeiraCobranca(conta.ASS_TESTE_ATE, DateOnly.FromDateTime(Agora));
+        var pagoAte = MaiorPagoAte(linhas);
+        var primeiraCobranca = TesteGratis.PrimeiraCobranca(conta.ASS_TESTE_ATE, DateOnly.FromDateTime(Agora), pagoAte);
 
         var mensagem = ambiente is null ? AsaasClientes.MsgIndisponivel
             : vigente is not null ? null
@@ -136,6 +154,13 @@ public class Assinaturas(
                 conta.ASS_ASAAS_AMBIENTE == amb ? conta.ASS_ASAAS_CLIENTE : null, amb, Agora);
 
         var cobranca = vigente?.ASN_PRIMEIRA_COBRANCA ?? primeiraCobranca;
+        var hoje = DateOnly.FromDateTime(Agora);
+        var usaAte = pagoAte is null || conta.ASS_TESTE_ATE > pagoAte ? conta.ASS_TESTE_ATE : pagoAte;
+        var proxima = vigente is { ASN_STATUS: StatusAssinatura.Ativa } ? ProximaCobranca(vigente) : (DateOnly?)null;
+        // "Voltar a assinar": preço e data de agora, pela mesma regra do VoltarAAssinar
+        var atrasada = vigente is { ASN_STATUS: StatusAssinatura.Atrasada };
+        var voltar = atrasada && MotivoIndisponivel(conta.PlanoValor, conta.Recorrencia, conta.ASS_TESTE_ATE) is null;
+
         return new SituacaoAssinaturaResponse
         {
             Disponivel = mensagem is null,
@@ -147,12 +172,24 @@ public class Assinaturas(
             PlanoValor = vigente?.ASN_VALOR ?? conta.PlanoValor,
             PrecisaDocumento = string.IsNullOrWhiteSpace(conta.ASS_CPF_CNPJ),
             PrecisaTelefone = AsaasClientes.TelefoneComDdd(conta.ASS_TELEFONE) is null,
-            PrecisaEndereco = !reaproveita,
+            // Em atraso, voltar a assinar cria sempre um Checkout novo
+            PrecisaEndereco = atrasada || !reaproveita,
             Status = linha?.ASN_STATUS,
             PrimeiraCobranca = cobranca,
             CobrancaHoje = cobranca == DateOnly.FromDateTime(Agora),
-            Pagamento = AssinaturaExibicao.Pagamento(linha, DateOnly.FromDateTime(Agora)),
-            PagoAte = linha?.ASN_PAGO_ATE
+            Pagamento = AssinaturaExibicao.Pagamento(linha, hoje, pagoAte),
+            // O maior da conta: não some quando a linha mostrada muda
+            PagoAte = pagoAte,
+            Cancelada = vigente is null && linhas.Any(l => l.ASN_STATUS == StatusAssinatura.Cancelada),
+            UsaAte = usaAte >= hoje ? usaAte : null,
+            ProximaCobranca = proxima >= hoje ? proxima : null,
+            PodeTrocarCartao = proxima >= hoje.AddDays(DiasParaTrocarCartao),
+            PodePagarFatura = vigente is { ASN_STATUS: StatusAssinatura.Atrasada, ASN_ESTORNADA: false },
+            TrocaEmAndamento = TrocaAberta(linhas) is not null,
+            PlanoAtualNome = voltar ? conta.PlanoNome : null,
+            PrecoAtual = voltar ? conta.PlanoValor : null,
+            PrimeiraCobrancaAoVoltar = voltar ? primeiraCobranca : null,
+            CobrancaHojeAoVoltar = voltar && primeiraCobranca == hoje
         };
     }
 
@@ -236,6 +273,164 @@ public class Assinaturas(
     }
 
     /// <summary>
+    /// Cancela (plano 36): remove no Asaas as assinaturas ativas da conta (e fecha o Checkout de troca de cartão) e só grava Cancelada com a
+    /// remoção confirmada por nova consulta. Sem nada ativo, grava o que viu e termina bem, então repetir não dá erro. Depois de pedida, a
+    /// remoção não é interrompida pelo fechamento da aba.
+    /// </summary>
+    public async Task CancelarAsync(Guid assinanteId, CancellationToken cancellationToken)
+    {
+        if (settings.Ambiente is not { } ambiente) throw new Exception(AsaasClientes.MsgIndisponivel);
+
+        using var prazo = new CancellationTokenSource(PrazoAntesDeCriar);
+        using var comAba = CancellationTokenSource.CreateLinkedTokenSource(prazo.Token, cancellationToken);
+        try
+        {
+            await ProtegerAsync(assinanteId, "Cancelar", cancellationToken, async () =>
+            {
+                using var trava = await EntrarNaTravaAsync(assinanteId, comAba.Token);
+                try
+                {
+                    await CancelarNaTravaAsync(assinanteId, (int)ambiente, prazo.Token, comAba.Token);
+                }
+                catch (Exception) when (!cancellationToken.IsCancellationRequested)
+                {
+                    await MarcarConferenciaAsync(assinanteId, (int)ambiente, sucesso: false);
+                    throw;
+                }
+
+                return true;
+            });
+        }
+        // O texto genérico fala em abrir o pagamento; aqui o que falta é a confirmação
+        catch (Exception ex) when (ex.GetType() == typeof(Exception) && ex.Message == MsgFalha)
+        {
+            throw new Exception(MsgSemConfirmacao);
+        }
+        finally
+        {
+            acessoCache.Invalidar(assinanteId);
+        }
+    }
+
+    private async Task<ResultadoConferencia> CancelarNaTravaAsync(Guid assinanteId, int ambiente, CancellationToken prazo, CancellationToken comAba)
+    {
+        var conta = await LerContaAsync(assinanteId, comAba);
+        var linhas = await LerLinhasAsync(assinanteId, ambiente, comAba);
+        var cliente = conta.Ambiente == ambiente ? conta.Cliente : null;
+
+        // Checkout de troca de cartão: a linha Aguardando ao lado de uma vigente
+        var troca = linhas.Any(l => Assinatura.EhVigente(l.ASN_STATUS)) ? Aguardando(linhas) : null;
+
+        var (achadas, naoEncontradas) = await LerAssinaturasAsync(assinanteId, linhas, cliente, comAba);
+        var ativas = AtivasDaConta(assinanteId, linhas, achadas, naoEncontradas);
+
+        // Troca ainda não paga: fechar o Checkout antes, para ela não virar assinatura depois do cancelamento
+        if (troca is not null && !ativas.Any(a => a.CheckoutSession == troca.ASN_CHECKOUT))
+        {
+            var fechado = true;
+            if (EmAberto(troca))
+            {
+                comAba.ThrowIfCancellationRequested();
+                try
+                {
+                    await asaasClient.CancelarCheckoutAsync(troca.ASN_CHECKOUT, prazo);
+                }
+                catch (AsaasException ex)
+                {
+                    Registrar(assinanteId, "CancelarCheckoutDaTroca", ex);
+                    (achadas, naoEncontradas) = await LerAssinaturasAsync(assinanteId, linhas, cliente, comAba);
+                    ativas = AtivasDaConta(assinanteId, linhas, achadas, naoEncontradas);
+                    // A prova de que fechou é uma assinatura nascida dele
+                    if (!achadas.Values.Any(a => a.CheckoutSession == troca.ASN_CHECKOUT)) throw new Exception(MsgEmAndamento);
+                    fechado = false;
+                }
+            }
+
+            if (fechado)
+            {
+                troca.ASN_STATUS = StatusAssinatura.Cancelada;
+                troca.ASN_CHECKOUT_LINK = null;
+                await GravarAsync();
+            }
+        }
+
+        if (ativas.Count > 0)
+        {
+            comAba.ThrowIfCancellationRequested();
+            var semConfirmacao = await RemoverEConfirmarAsync(assinanteId, ativas);
+            if (semConfirmacao > 0)
+            {
+                logger.LogWarning("Remoção sem confirmação. AssinanteId={AssinanteId} Quantidade={Quantidade}", assinanteId, semConfirmacao);
+                throw new Exception(MsgSemConfirmacao);
+            }
+        }
+
+        // Sem nenhuma ativa: as vigentes passam a Canceladas
+        await AplicarAsync(assinanteId, linhas, achadas, naoEncontradas);
+
+        // Falha nas cobranças não desfaz o cancelamento: o "pago até" anterior fica e a conferência volta em 1 hora
+        var resultado = await CalcularPagamentoAsync(assinanteId, linhas, CancellationToken.None, prazo);
+        await MarcarConferenciaAsync(assinanteId, ambiente, resultado == ResultadoConferencia.Atualizada);
+        return resultado;
+    }
+
+    /// <summary>
+    /// Ativas para cancelar. Só as que têm linha na conta (pelo código ou pelo Checkout): qualquer outra, status desconhecido ou assinatura
+    /// sumida é pendência, e nada é removido.
+    /// </summary>
+    private List<AsaasAssinatura> AtivasDaConta(Guid assinanteId, List<Assinatura> linhas, Dictionary<string, AsaasAssinatura> achadas,
+        int naoEncontradas)
+    {
+        var presentes = achadas.Values.Where(a => !a.Deleted).ToList();
+        var ativas = presentes.Where(a => a.Status == "ACTIVE").ToList();
+        var estranhas = presentes.Count(a => a.Status is not ("ACTIVE" or "EXPIRED"));
+        var semLinha = ativas.Count(a => !linhas.Any(l => l.ASN_CODIGO == a.Id
+            || (!string.IsNullOrEmpty(a.CheckoutSession) && l.ASN_CHECKOUT == a.CheckoutSession)));
+        if (semLinha == 0 && estranhas == 0 && naoEncontradas == 0) return ativas;
+
+        logger.LogWarning(
+            "Pendência no cancelamento. AssinanteId={AssinanteId} SemLinha={SemLinha} OutroStatus={OutroStatus} NaoEncontradas={NaoEncontradas}",
+            assinanteId, semLinha, estranhas, naoEncontradas);
+        throw new Exception(MsgPendencia);
+    }
+
+    /// <summary>
+    /// Remove e confirma cada uma por nova consulta, inclusive depois de falha ou tempo esgotado. Devolve quantas ficaram sem <c>deleted</c>.
+    /// Depois do primeiro pedido, sem cancelamento (cada chamada tem o limite de 15 s do cliente).
+    /// </summary>
+    private async Task<int> RemoverEConfirmarAsync(Guid assinanteId, IReadOnlyList<AsaasAssinatura> ativas)
+    {
+        var semConfirmacao = 0;
+        foreach (var assinatura in ativas)
+        {
+            try
+            {
+                await asaasClient.RemoverAssinaturaAsync(assinatura.Id!, CancellationToken.None);
+            }
+            catch (AsaasException ex)
+            {
+                Registrar(assinanteId, "RemoverAssinatura", ex);
+                _motivo = Classificar(ex.Tipo);
+            }
+
+            try
+            {
+                // Só o Deleted é copiado: o resto continua como veio da primeira consulta
+                assinatura.Deleted = (await asaasClient.ObterAssinaturaAsync(assinatura.Id!, CancellationToken.None)).Deleted;
+            }
+            catch (AsaasException ex)
+            {
+                Registrar(assinanteId, "ConfirmarRemocao", ex);
+                _motivo = Classificar(ex.Tipo);
+            }
+
+            if (!assinatura.Deleted) semConfirmacao++;
+        }
+
+        return semConfirmacao;
+    }
+
+    /// <summary>
     /// Assinaturas e depois cobranças, já dentro da trava. Marca a próxima conferência (24 h; 1 h se falhar ou houver pendência) e, só se
     /// tudo terminou bem (cobranças inclusive), a <c>ASN_CONFERIDA_EM</c> (plano 35).
     /// <c>SemLinha</c>: há assinatura no Asaas que o banco não conhece.
@@ -253,7 +448,9 @@ public class Assinaturas(
             var resultado = await CalcularPagamentoAsync(assinanteId, linhas, requisicao, limite);
             var semLinha = existe && !linhas.Any(l => Assinatura.EhVigente(l.ASN_STATUS));
 
-            await MarcarConferenciaAsync(assinanteId, ambiente, resultado == ResultadoConferencia.Atualizada && !semLinha);
+            // Com troca aberta, a conta volta logo depois de o Checkout deixar de valer
+            var trocaAte = TrocaAberta(linhas) is { } troca ? troca.ASN_CHECKOUT_VALIDADE + MargemParaDarPorFechado : (DateTime?)null;
+            await MarcarConferenciaAsync(assinanteId, ambiente, resultado == ResultadoConferencia.Atualizada && !semLinha, trocaAte);
             return (resultado, semLinha);
         }
         catch (Exception) when (!requisicao.IsCancellationRequested)
@@ -312,10 +509,10 @@ public class Assinaturas(
     }
 
     /// <summary>Direto no banco, sem o que estiver rastreado. Se falhar, só vai ao log: a conta continua vencida e é conferida de novo.</summary>
-    private async Task MarcarConferenciaAsync(Guid assinanteId, int ambiente, bool sucesso)
+    private async Task MarcarConferenciaAsync(Guid assinanteId, int ambiente, bool sucesso, DateTime? trocaAte = null)
     {
         var agora = Agora;
-        DateTime? proxima = sucesso ? agora.AddHours(24) : agora.AddHours(1);
+        DateTime? proxima = !sucesso ? agora.AddHours(1) : trocaAte ?? agora.AddHours(24);
         DateTime? conferida = sucesso ? agora : null;
         try
         {
@@ -336,23 +533,36 @@ public class Assinaturas(
             ? ResultadoConferencia.LimiteOuChaveRecusada
             : ResultadoConferencia.Falha;
 
+    /// <summary>O que já foi conferido para assinar: dados da conta, plano, retorno, cliente no Asaas e se há telefone e endereço.</summary>
+    private sealed record Preparo(Conta Conta, Guid PlanoId, string UrlSistema, string Cliente, bool TemContato);
+
     private async Task<string> AssinarNaTravaAsync(Guid assinanteId, AssinarModel model, int ambiente, CancellationToken prazo,
         CancellationToken comAba)
     {
         using var trava = await EntrarNaTravaAsync(assinanteId, comAba);
 
+        var preparo = await PrepararAssinaturaAsync(assinanteId, model, comAba);
+
+        // 3. Assinaturas que já existem
+        var linhas = await LerLinhasAsync(assinanteId, ambiente, comAba);
+        if (await ConsultarEAtualizarAsync(assinanteId, linhas, preparo.Cliente, comAba)) throw new Exception(MsgJaTemAssinatura);
+
+        // Plano 36: a data considera o que já foi pago. Sem conseguir ler as cobranças, nada é criado
+        var calculo = await CalcularPagamentoAsync(assinanteId, linhas, comAba, comAba);
+        if (calculo != ResultadoConferencia.Atualizada)
+            throw new Exception(calculo == ResultadoConferencia.Pendencia ? MsgPendencia : MsgFalha);
+
+        return await AbrirCheckoutAsync(assinanteId, preparo, linhas, ambiente, prazo, comAba);
+    }
+
+    private async Task<Preparo> PrepararAssinaturaAsync(Guid assinanteId, AssinarModel model, CancellationToken comAba)
+    {
         // 1. Regras do plano e da conta, e formato do que foi digitado: tudo antes de chamar o Asaas
         var conta = await LerContaAsync(assinanteId, comAba);
         var motivo = MotivoIndisponivel(conta.PlanoValor, conta.Recorrencia, conta.TesteAte);
         if (motivo is not null || conta.PlanoId is not { } planoId) throw new Exception(motivo ?? AsaasClientes.MsgSemCobranca);
 
-        var urlSistema = emailModelos.UrlSistema;
-        if (!Uri.TryCreate(urlSistema, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps || uri.IsLoopback)
-        {
-            logger.LogError("Assinatura indisponível: MailSettings:UrlSistema precisa ser https e não pode ser localhost (o Asaas recusa o retorno). AssinanteId={AssinanteId}",
-                assinanteId);
-            throw new Exception(MsgFalha);
-        }
+        var urlSistema = UrlDeRetorno(assinanteId);
 
         var telefoneDaConta = AsaasClientes.TelefoneComDdd(conta.Telefone);
         var contato = MontarContato(model, telefoneDaConta is not null);
@@ -360,12 +570,16 @@ public class Assinaturas(
 
         // 2. Cliente no Asaas, com o documento, o telefone e o endereço. Aqui qualquer falha interrompe
         var cliente = await GarantirClienteAsync(assinanteId, model.ASS_CPF_CNPJ, contato, comAba);
+        return new Preparo(conta, planoId, urlSistema, cliente, temContato);
+    }
 
-        // 3. Assinaturas que já existem
-        var linhas = await LerLinhasAsync(assinanteId, ambiente, comAba);
-        if (await ConsultarEAtualizarAsync(assinanteId, linhas, cliente, comAba)) throw new Exception(MsgJaTemAssinatura);
-
-        var primeiraCobranca = TesteGratis.PrimeiraCobranca(conta.TesteAte, DateOnly.FromDateTime(Agora))!.Value;
+    /// <summary>Passos finais de assinar, com a conta já conferida e sem assinatura ativa.</summary>
+    private async Task<string> AbrirCheckoutAsync(Guid assinanteId, Preparo preparo, List<Assinatura> linhas, int ambiente,
+        CancellationToken prazo, CancellationToken comAba)
+    {
+        var (conta, planoId, urlSistema, cliente, temContato) = preparo;
+        var primeiraCobranca =
+            TesteGratis.PrimeiraCobranca(conta.TesteAte, DateOnly.FromDateTime(Agora), MaiorPagoAte(linhas))!.Value;
 
         // 4. Checkout em aberto: reaproveitar ou fechar
         var aguardando = Aguardando(linhas);
@@ -381,7 +595,94 @@ public class Assinaturas(
         // 5. Checkout novo, criado uma única vez
         if (!temContato) throw new Exception(AssinarValidator.MsgFaltaContato);
 
-        var dados = AsaasCheckoutDados.Assinatura(cliente, assinanteId, conta.PlanoNome, conta.PlanoValor, primeiraCobranca, urlSistema);
+        var linha = await CriarCheckoutAsync(assinanteId, linhas, planoId, conta.PlanoNome, conta.PlanoValor, primeiraCobranca, cliente,
+            ambiente, urlSistema, comAba);
+        return linha.ASN_CHECKOUT_LINK!;
+    }
+
+    /// <summary>
+    /// "Voltar a assinar" (plano 36, Ajuste 1): para a assinatura em atraso sem fatura que possa ser paga. Numa só entrada na trava, faz as
+    /// conferências do <see cref="AssinarAsync"/>, cancela como o <see cref="CancelarAsync"/> e abre o pagamento novo. Tudo o que pode
+    /// recusar vem antes do cancelamento; se só o Checkout falhar, a conta fica Cancelada e assina normalmente.
+    /// </summary>
+    public async Task<string> VoltarAAssinarAsync(Guid assinanteId, AssinarModel model, CancellationToken cancellationToken)
+    {
+        if (settings.Ambiente is not { } ambiente) throw new Exception(AsaasClientes.MsgIndisponivel);
+
+        using var prazo = new CancellationTokenSource(PrazoAntesDeCriar);
+        using var comAba = CancellationTokenSource.CreateLinkedTokenSource(prazo.Token, cancellationToken);
+        try
+        {
+            return await ProtegerAsync(assinanteId, "VoltarAAssinar", cancellationToken, async () =>
+            {
+                using var trava = await EntrarNaTravaAsync(assinanteId, comAba.Token);
+
+                var preparo = await PrepararAssinaturaAsync(assinanteId, model, comAba.Token);
+                var linhas = await ConferirParaAgirAsync(assinanteId, (int)ambiente, comAba.Token);
+                var vigente = linhas.FirstOrDefault(l => Assinatura.EhVigente(l.ASN_STATUS));
+                if (vigente is not null)
+                {
+                    if (vigente.ASN_STATUS == StatusAssinatura.Ativa) throw new Exception(MsgPagamentoConfirmado);
+                    var cobrancas = await ListarCobrancasAsync(assinanteId, vigente.ASN_CODIGO!, MsgFalha, comAba.Token);
+                    // Pagamento em análise ainda pode ser aprovado: cancelar agora levaria a pagar duas vezes
+                    if (cobrancas.Any(c => !c.Deleted && c.Status == "AWAITING_RISK_ANALYSIS")) throw new Exception(MsgEmAndamento);
+                    // Primeiro pagamento desfeito não tem fatura a pagar
+                    if (!vigente.ASN_ESTORNADA && FaturaPagavel(cobrancas, vigente) is not null) throw new Exception(MsgHaFatura);
+                    // Depois de cancelar haverá um Checkout novo: o que falta para ele é recusado antes
+                    if (!preparo.TemContato) throw new Exception(AssinarValidator.MsgFaltaContato);
+
+                    var calculo = await CancelarParaVoltarAsync(assinanteId, (int)ambiente, prazo.Token, comAba.Token, cancellationToken);
+                    // Como no Assinar: sem ler as cobranças, nada é criado (a conta já está Cancelada)
+                    if (calculo != ResultadoConferencia.Atualizada)
+                        throw new Exception(calculo == ResultadoConferencia.Pendencia ? MsgPendencia : MsgFalha);
+                    linhas = await LerLinhasAsync(assinanteId, (int)ambiente, comAba.Token);
+                }
+
+                return await AbrirCheckoutAsync(assinanteId, preparo, linhas, (int)ambiente, prazo.Token, comAba.Token);
+            });
+        }
+        finally
+        {
+            acessoCache.Invalidar(assinanteId);
+        }
+    }
+
+    /// <summary>O mesmo cancelamento do <see cref="CancelarAsync"/>, já dentro da trava: sem confirmação, nenhum pagamento é aberto.</summary>
+    private async Task<ResultadoConferencia> CancelarParaVoltarAsync(Guid assinanteId, int ambiente, CancellationToken prazo, CancellationToken comAba,
+        CancellationToken requisicao)
+    {
+        try
+        {
+            return await CancelarNaTravaAsync(assinanteId, ambiente, prazo, comAba);
+        }
+        catch (Exception ex) when (!requisicao.IsCancellationRequested)
+        {
+            await MarcarConferenciaAsync(assinanteId, ambiente, sucesso: false);
+            if (ex.GetType() == typeof(Exception) && ex.Message != MsgFalha) throw;
+
+            if (ex.GetType() != typeof(Exception))
+                logger.LogError("Falha na assinatura. AssinanteId={AssinanteId} Operacao={Operacao} Excecao={Excecao}",
+                    assinanteId, "CancelarParaVoltar", ex.GetType().Name);
+            throw new Exception(MsgSemConfirmacao);
+        }
+    }
+
+    private string UrlDeRetorno(Guid assinanteId)
+    {
+        var urlSistema = emailModelos.UrlSistema;
+        if (Uri.TryCreate(urlSistema, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps && !uri.IsLoopback)
+            return urlSistema;
+
+        logger.LogError("Assinatura indisponível: MailSettings:UrlSistema precisa ser https e não pode ser localhost (o Asaas recusa o retorno). AssinanteId={AssinanteId}",
+            assinanteId);
+        throw new Exception(MsgFalha);
+    }
+
+    /// <summary>Cria o Checkout uma única vez e grava na linha Aguardando (nova, se não houver). O link só sai depois de gravado.</summary>
+    private async Task<Assinatura> CriarCheckoutAsync(Guid assinanteId, List<Assinatura> linhas, Guid planoId, string planoNome,
+        decimal valor, DateOnly primeiraCobranca, string cliente, int ambiente, string urlSistema, CancellationToken comAba)
+    {
+        var dados = AsaasCheckoutDados.Assinatura(cliente, assinanteId, planoNome, valor, primeiraCobranca, urlSistema);
         comAba.ThrowIfCancellationRequested();
 
         AsaasCheckout checkout;
@@ -405,7 +706,7 @@ public class Assinaturas(
         }
 
         linha.ASN_PLANO_ID = planoId;
-        linha.ASN_VALOR = conta.PlanoValor;
+        linha.ASN_VALOR = valor;
         linha.ASN_PRIMEIRA_COBRANCA = primeiraCobranca;
         linha.ASN_STATUS = StatusAssinatura.Aguardando;
         linha.ASN_AMBIENTE = ambiente;
@@ -417,7 +718,215 @@ public class Assinaturas(
 
         // Se não gravar, o link não sai e o Checkout expira sozinho
         await GravarAsync();
-        return checkout.Link!;
+        return linha;
+    }
+
+    /// <summary>
+    /// Troca de cartão (plano 36): um Checkout com o plano e o valor contratados e a primeira cobrança na data da próxima. A antiga só sai
+    /// quando a conferência vê a nova ativa (<see cref="AplicarAsync"/>), então quem desiste não perde nada.
+    /// </summary>
+    public async Task<string> TrocarCartaoAsync(Guid assinanteId, CancellationToken cancellationToken)
+    {
+        if (settings.Ambiente is not { } ambiente) throw new Exception(AsaasClientes.MsgIndisponivel);
+
+        using var prazo = new CancellationTokenSource(PrazoAntesDeCriar);
+        using var comAba = CancellationTokenSource.CreateLinkedTokenSource(prazo.Token, cancellationToken);
+        try
+        {
+            return await ProtegerAsync(assinanteId, "TrocarCartao", cancellationToken, async () =>
+            {
+                using var trava = await EntrarNaTravaAsync(assinanteId, comAba.Token);
+                return await TrocarNaTravaAsync(assinanteId, (int)ambiente, prazo.Token, comAba.Token);
+            });
+        }
+        finally
+        {
+            acessoCache.Invalidar(assinanteId);
+        }
+    }
+
+    private async Task<string> TrocarNaTravaAsync(Guid assinanteId, int ambiente, CancellationToken prazo, CancellationToken comAba)
+    {
+        var urlSistema = UrlDeRetorno(assinanteId);
+        var trocaAntes = TrocaAberta(await LerLinhasAsync(assinanteId, ambiente, comAba));
+
+        var linhas = await ConferirParaAgirAsync(assinanteId, ambiente, comAba);
+        // A troca que estava aberta já foi paga e acabou de ser concluída: não abre outra
+        if (trocaAntes is not null && Assinatura.EhVigente(trocaAntes.ASN_STATUS)) throw new Exception(MsgTrocaJaFeita);
+
+        var vigente = linhas.FirstOrDefault(l => Assinatura.EhVigente(l.ASN_STATUS)) ?? throw new Exception(MsgSemAssinatura);
+        if (vigente.ASN_STATUS == StatusAssinatura.Atrasada) throw new Exception(MsgTrocaEmAtraso);
+
+        var hoje = DateOnly.FromDateTime(Agora);
+        var proxima = ProximaCobranca(vigente);
+        if (proxima < hoje) throw new Exception(MsgTrocaEmConfirmacao);
+        if (proxima < hoje.AddDays(DiasParaTrocarCartao))
+            throw new Exception(string.Format(MsgTrocaPerto, proxima.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)));
+
+        var aberta = Aguardando(linhas);
+        if (aberta is not null && EmAberto(aberta))
+        {
+            if (PodeReaproveitar(aberta, vigente.ASN_PLANO_ID, vigente.ASN_VALOR, proxima, vigente.ASN_CLIENTE, ambiente, Agora))
+                return aberta.ASN_CHECKOUT_LINK!;
+
+            await FecharTrocaAsync(assinanteId, linhas, aberta, vigente.ASN_CLIENTE, prazo, comAba);
+        }
+
+        var planoNome = await db.Planos.AsNoTracking().Where(p => p.Id == vigente.ASN_PLANO_ID).Select(p => p.PLA_NOME)
+            .FirstOrDefaultAsync(comAba) ?? string.Empty;
+        var linha = await CriarCheckoutAsync(assinanteId, linhas, vigente.ASN_PLANO_ID, planoNome, vigente.ASN_VALOR, proxima,
+            vigente.ASN_CLIENTE, ambiente, urlSistema, comAba);
+        await MarcarConferenciaAsync(assinanteId, ambiente, sucesso: true, linha.ASN_CHECKOUT_VALIDADE + MargemParaDarPorFechado);
+        return linha.ASN_CHECKOUT_LINK!;
+    }
+
+    /// <summary>Como o <see cref="FecharAsync"/>, mas com uma assinatura vigente ao lado (que continua existindo).</summary>
+    private async Task FecharTrocaAsync(Guid assinanteId, List<Assinatura> linhas, Assinatura aberta, string cliente,
+        CancellationToken prazo, CancellationToken comAba)
+    {
+        comAba.ThrowIfCancellationRequested();
+        try
+        {
+            await asaasClient.CancelarCheckoutAsync(aberta.ASN_CHECKOUT, prazo);
+        }
+        catch (AsaasException ex)
+        {
+            Registrar(assinanteId, "CancelarCheckoutDaTroca", ex);
+            await ConsultarEAtualizarAsync(assinanteId, linhas, cliente, comAba);
+            if (Assinatura.EhVigente(aberta.ASN_STATUS)) throw new Exception(MsgTrocaJaFeita);
+            if (aberta.ASN_STATUS == StatusAssinatura.Aguardando) throw new Exception(MsgEmAndamento);
+            return;
+        }
+
+        aberta.ASN_CHECKOUT_LINK = null;
+        await GravarAsync();
+    }
+
+    /// <summary>Confere a conta antes de agir (troca de cartão e fatura): sem as assinaturas e as cobranças em dia, nada é feito.</summary>
+    private async Task<List<Assinatura>> ConferirParaAgirAsync(Guid assinanteId, int ambiente, CancellationToken comAba)
+    {
+        var (resultado, semLinha) = await ConferirNaTravaAsync(assinanteId, ambiente, comAba, comAba);
+        if (semLinha) throw new Exception(MsgPendencia);
+        if (resultado != ResultadoConferencia.Atualizada)
+            throw new Exception(resultado == ResultadoConferencia.Pendencia ? MsgPendencia : MsgFalha);
+        return await LerLinhasAsync(assinanteId, ambiente, comAba);
+    }
+
+    /// <summary>
+    /// Link da fatura vencida mais recente da assinatura atrasada (plano 36). Vencida há 1 mês ou mais não serve: pagar não liberaria o acesso.
+    /// </summary>
+    public async Task<string> ObterFaturaAsync(Guid assinanteId, CancellationToken cancellationToken)
+    {
+        if (settings.Ambiente is not { } ambiente) throw new Exception(AsaasClientes.MsgIndisponivel);
+
+        using var prazo = new CancellationTokenSource(PrazoAntesDeCriar);
+        using var comAba = CancellationTokenSource.CreateLinkedTokenSource(prazo.Token, cancellationToken);
+        try
+        {
+            return await ProtegerAsync(assinanteId, "Fatura", cancellationToken, async () =>
+            {
+                using var trava = await EntrarNaTravaAsync(assinanteId, comAba.Token);
+                var linhas = await ConferirParaAgirAsync(assinanteId, (int)ambiente, comAba.Token);
+                var vigente = linhas.FirstOrDefault(l => Assinatura.EhVigente(l.ASN_STATUS));
+                // Em dia (a própria conferência pode ter visto o pagamento agora): não orientar a cancelar
+                if (vigente is { ASN_STATUS: StatusAssinatura.Ativa }) throw new Exception(MsgPagamentoConfirmado);
+                if (vigente is not { ASN_STATUS: StatusAssinatura.Atrasada, ASN_ESTORNADA: false })
+                    throw new Exception(MsgSemFatura);
+
+                var cobrancas = await ListarCobrancasAsync(assinanteId, vigente.ASN_CODIGO!, MsgFalha, comAba.Token);
+                var vencida = FaturaPagavel(cobrancas, vigente) ?? throw new Exception(MsgSemFatura);
+
+                if (asaasClient.LinkDoAsaasValido(vencida.InvoiceUrl)) return vencida.InvoiceUrl!;
+
+                logger.LogError("Fatura sem link válido. AssinanteId={AssinanteId}", assinanteId);
+                throw new Exception(MsgFalha);
+            });
+        }
+        finally
+        {
+            acessoCache.Invalidar(assinanteId);
+        }
+    }
+
+    /// <summary>
+    /// A cobrança vencida mais recente, se pagar ainda libera o acesso (vencida há menos de 1 mês); nulo se não há.
+    /// </summary>
+    private AsaasCobranca? FaturaPagavel(IReadOnlyList<AsaasCobranca> cobrancas, Assinatura vigente)
+    {
+        var vencida = cobrancas
+            .Where(c => !c.Deleted && c.Status is "OVERDUE" or "DUNNING_REQUESTED")
+            .MaxBy(c => c.DueDate);
+        return vencida?.DueDate is { } vencimento
+            && AsaasPagamentoCalculo.PagoAte(vencimento, vigente.ASN_PRIMEIRA_COBRANCA.Day) > DateOnly.FromDateTime(Agora)
+                ? vencida
+                : null;
+    }
+
+    /// <summary>Cobranças da conta no ambiente em uso, lidas do Asaas na hora (plano 36). Não grava nada.</summary>
+    public async Task<IReadOnlyList<CobrancaHistoricoItem>> ObterHistoricoAsync(Guid assinanteId, CancellationToken cancellationToken)
+    {
+        if (settings.Ambiente is not { } ambiente) throw new Exception(AsaasClientes.MsgIndisponivel);
+
+        using var prazo = new CancellationTokenSource(PrazoAntesDeCriar);
+        using var comAba = CancellationTokenSource.CreateLinkedTokenSource(prazo.Token, cancellationToken);
+        try
+        {
+            return await ProtegerAsync(assinanteId, "Historico", cancellationToken, async () =>
+            {
+                var linhas = await db.Assinaturas.AsNoTracking()
+                    .Where(l => l.ASN_ASSINANTE_ID == assinanteId && l.ASN_AMBIENTE == (int)ambiente && l.ASN_CODIGO != null)
+                    .Select(l => new { l.ASN_CODIGO, l.ASN_VALOR })
+                    .ToListAsync(comAba.Token);
+
+                var itens = new List<CobrancaHistoricoItem>();
+                foreach (var linha in linhas.DistinctBy(l => l.ASN_CODIGO))
+                    foreach (var cobranca in await ListarCobrancasAsync(assinanteId, linha.ASN_CODIGO!, MsgHistorico, comAba.Token))
+                    {
+                        var situacao = SituacaoDaCobranca(cobranca.Status);
+                        // A apagada não é mais devida; a paga, a estornada e a contestada aconteceram
+                        if (cobranca.Deleted && situacao is not (SituacaoCobranca.Paga or SituacaoCobranca.Estornada or SituacaoCobranca.Contestada))
+                            continue;
+                        itens.Add(new CobrancaHistoricoItem
+                        {
+                            Vencimento = cobranca.DueDate!.Value,
+                            Valor = cobranca.Value ?? linha.ASN_VALOR,
+                            Situacao = situacao
+                        });
+                    }
+
+                return (IReadOnlyList<CobrancaHistoricoItem>)[.. itens.OrderByDescending(i => i.Vencimento).Take(LimiteHistorico)];
+            });
+        }
+        // Prazo estourado ou erro inesperado: o texto genérico fala em abrir o pagamento
+        catch (Exception ex) when (ex.GetType() == typeof(Exception) && ex.Message == MsgFalha)
+        {
+            throw new Exception(MsgHistorico);
+        }
+    }
+
+    private static SituacaoCobranca SituacaoDaCobranca(string? status) => status switch
+    {
+        "CONFIRMED" or "RECEIVED" or "RECEIVED_IN_CASH" or "DUNNING_RECEIVED" or "REFUND_REQUESTED" or "REFUND_IN_PROGRESS"
+            => SituacaoCobranca.Paga,
+        "PENDING" => SituacaoCobranca.AVencer,
+        "OVERDUE" or "DUNNING_REQUESTED" => SituacaoCobranca.Vencida,
+        "REFUNDED" => SituacaoCobranca.Estornada,
+        "CHARGEBACK_REQUESTED" or "CHARGEBACK_DISPUTE" or "AWAITING_CHARGEBACK_REVERSAL" => SituacaoCobranca.Contestada,
+        _ => SituacaoCobranca.EmAnalise
+    };
+
+    private async Task<IReadOnlyList<AsaasCobranca>> ListarCobrancasAsync(Guid assinanteId, string assinatura, string mensagem,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await asaasClient.ListarCobrancasAsync(assinatura, cancellationToken);
+        }
+        catch (AsaasException ex)
+        {
+            Registrar(assinanteId, "ConsultarCobrancas", ex);
+            throw new Exception(mensagem);
+        }
     }
 
     /// <summary>
@@ -446,11 +955,21 @@ public class Assinaturas(
     }
 
     /// <summary>
-    /// Consulta as assinaturas (lista do cliente atual e do cliente da linha em aberto, e pelo código a linha vigente que não veio) e atualiza
-    /// as linhas. Devolve se existe assinatura ativa no Asaas. Qualquer consulta com falha interrompe sem gravar.
+    /// Consulta as assinaturas e atualiza as linhas. Devolve se existe assinatura ativa no Asaas. Qualquer consulta com falha interrompe sem
+    /// gravar.
     /// </summary>
     private async Task<bool> ConsultarEAtualizarAsync(Guid assinanteId, List<Assinatura> linhas, string? cliente,
         CancellationToken cancellationToken)
+    {
+        var (achadas, naoEncontradas) = await LerAssinaturasAsync(assinanteId, linhas, cliente, cancellationToken);
+        return await AplicarAsync(assinanteId, linhas, achadas, naoEncontradas);
+    }
+
+    /// <summary>
+    /// Só lê o Asaas: lista do cliente atual e do cliente da linha em aberto, e pelo código a linha vigente que não veio. Não altera nada.
+    /// </summary>
+    private async Task<(Dictionary<string, AsaasAssinatura> Achadas, int NaoEncontradas)> LerAssinaturasAsync(Guid assinanteId,
+        List<Assinatura> linhas, string? cliente, CancellationToken cancellationToken)
     {
         var aguardando = Aguardando(linhas);
         var achadas = new Dictionary<string, AsaasAssinatura>(StringComparer.Ordinal);
@@ -488,10 +1007,42 @@ public class Assinaturas(
             throw new Exception(MsgFalha);
         }
 
+        return (achadas, naoEncontradas);
+    }
+
+    /// <summary>
+    /// Grava nas linhas o que foi lido. Devolve se existe assinatura ativa. Troca de cartão (plano 36): com a antiga e a nova ativas, remove a
+    /// antiga e só com a remoção confirmada grava as duas linhas, juntas; sem confirmação, lança e nada é gravado.
+    /// </summary>
+    private async Task<bool> AplicarAsync(Guid assinanteId, List<Assinatura> linhas, Dictionary<string, AsaasAssinatura> achadas,
+        int naoEncontradas)
+    {
+        var aguardando = Aguardando(linhas);
+        var vigentes = linhas.Where(l => Assinatura.EhVigente(l.ASN_STATUS)).ToList();
+        // Checkout de troca: a linha Aguardando ao lado de uma vigente
+        var troca = vigentes.Count > 0 ? aguardando : null;
+
         // Removida primeiro (ela volta como INACTIVE), depois o status
         var presentes = achadas.Values.Where(a => !a.Deleted).ToList();
         var ativas = presentes.Where(a => a.Status == "ACTIVE").ToList();
         var estranhas = presentes.Count(a => a.Status is not ("ACTIVE" or "EXPIRED"));
+
+        // Só exatamente duas: a da linha vigente e a nascida do Checkout da troca. Qualquer outro caso é pendência
+        if (ativas.Count == 2 && estranhas == 0 && naoEncontradas == 0 && troca is not null && vigentes.Count == 1
+            && ativas.SingleOrDefault(a => a.Id == vigentes[0].ASN_CODIGO) is { } antiga
+            && ativas.Single(a => a != antiga).CheckoutSession == troca.ASN_CHECKOUT
+            && antiga.CheckoutSession != troca.ASN_CHECKOUT)
+        {
+            if (await RemoverEConfirmarAsync(assinanteId, [antiga]) > 0)
+            {
+                logger.LogError("Troca de cartão com duas assinaturas ativas: a antiga não foi removida. AssinanteId={AssinanteId}",
+                    assinanteId);
+                throw new Exception(MsgFalha);
+            }
+
+            ativas.Remove(antiga);
+        }
+
         if (ativas.Count > 1 || estranhas > 0 || naoEncontradas > 0)
         {
             logger.LogWarning(
@@ -502,9 +1053,9 @@ public class Assinaturas(
         }
 
         // Assinatura que não veio do Checkout em aberto (ex.: criada à mão no painel): fecha o Checkout antes de aceitá-la, para ninguém pagar
-        // os dois
+        // os dois. A da própria linha vigente não conta: o Checkout aberto ao lado dela é a troca de cartão
         if (ativas.Count == 1 && aguardando is not null && aguardando.ASN_CHECKOUT != ativas[0].CheckoutSession
-            && EmAberto(aguardando))
+            && !vigentes.Any(l => l.ASN_CODIGO == ativas[0].Id) && EmAberto(aguardando))
             await FecharSobrandoAsync(assinanteId, aguardando);
 
         var mudou = false;
@@ -534,6 +1085,17 @@ public class Assinaturas(
                 if (!Assinatura.EhVigente(linha.ASN_STATUS)) linha.ASN_STATUS = StatusAssinatura.Ativa;
                 linha.ASN_CODIGO = ativa.Id;
                 linha.ASN_CHECKOUT_LINK = null;
+                mudou = true;
+            }
+
+            // Nova da troca já removida ou encerrada: o Checkout foi usado e a antiga continua
+            if (troca is { ASN_STATUS: StatusAssinatura.Aguardando }
+                && achadas.Values.FirstOrDefault(a => a.CheckoutSession == troca.ASN_CHECKOUT) is { } daTroca && daTroca.Id != ativa.Id
+                && (daTroca.Deleted || daTroca.Status != "ACTIVE"))
+            {
+                troca.ASN_STATUS = StatusAssinatura.Cancelada;
+                troca.ASN_CODIGO = daTroca.Id;
+                troca.ASN_CHECKOUT_LINK = null;
                 mudou = true;
             }
         }
@@ -638,6 +1200,15 @@ public class Assinaturas(
         await db.Assinaturas.Where(l => l.ASN_ASSINANTE_ID == assinanteId && l.ASN_AMBIENTE == ambiente)
             .OrderByDescending(l => l.CreatedAt)
             .ToListAsync(cancellationToken);
+
+    /// <summary>Data da próxima cobrança de uma vigente: o "pago até" ou, sem ele, a primeira cobrança.</summary>
+    private static DateOnly ProximaCobranca(Assinatura vigente) => vigente.ASN_PAGO_ATE ?? vigente.ASN_PRIMEIRA_COBRANCA;
+
+    /// <summary>A linha do Checkout de troca que ainda pode ser pago; nulo se não há.</summary>
+    private Assinatura? TrocaAberta(List<Assinatura> linhas) =>
+        linhas.Any(l => Assinatura.EhVigente(l.ASN_STATUS)) && Aguardando(linhas) is { } aberta && EmAberto(aberta) ? aberta : null;
+
+    private static DateOnly? MaiorPagoAte(IEnumerable<Assinatura> linhas) => linhas.Max(l => l.ASN_PAGO_ATE);
 
     private static Assinatura? Aguardando(List<Assinatura> linhas) =>
         linhas.FirstOrDefault(l => l.ASN_STATUS == StatusAssinatura.Aguardando);

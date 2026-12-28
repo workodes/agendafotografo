@@ -20,7 +20,7 @@ import { BuscaGlobalComponent } from 'app/layout/common/busca-global/busca-globa
 import { FecharComEscDirective } from 'app/modules/shared/directives/fechar-com-esc.directive';
 import { MenuCadeadoAcessivelDirective } from 'app/modules/shared/directives/menu-cadeado-acessivel.directive';
 import { ROLE_NAMES } from 'app/core/constants/RoleNames';
-import { PlanoModuloService } from 'app/core/services/plano-modulo.service';
+import { PlanoModuloService, ROTA_ASSINATURA } from 'app/core/services/plano-modulo.service';
 import { ModuloPlano } from 'app/models/enums/ModuloPlano';
 import { AcessoAviso } from 'app/models/enums/AcessoAviso';
 import { formatarDiaMes } from 'app/utils/data-evento';
@@ -212,10 +212,12 @@ export class ModernLayoutComponent implements OnInit, OnDestroy
         return this.ehAssinante && this._planoModulo.acessoBloqueado();
     }
 
-    /** Plano 35: faixa de aviso antes do bloqueio (null = sem faixa). */
+    /** Plano 35: faixa do acesso: bloqueio ou aviso antes dele (null = sem faixa). Minha assinatura tem o próprio aviso de bloqueio. */
     get avisoAcesso(): string | null {
-        if (!this.ehAssinante || this.bloqueado)
+        if (!this.ehAssinante)
             return null;
+        if (this.bloqueado)
+            return this._router.url.startsWith(ROTA_ASSINATURA) ? null : 'Seu acesso está bloqueado. Seus dados estão guardados.';
         const ate = formatarDiaMes(this._planoModulo.acessoAte());
         switch (this._planoModulo.acessoAviso())
         {

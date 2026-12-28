@@ -145,7 +145,9 @@ Cada etapa é construída, revisada e testada antes da seguinte. Até a etapa 7 
 ### Etapa 6: Minha assinatura (plano 36)
 - Mostra plano, valor, próxima cobrança, situação e histórico de pagamentos.
 - **Cancelar**: remove a assinatura no Asaas, o que também apaga cobranças pendentes, e mostra até quando o acesso vale.
-- **Trocar cartão**: abre um novo Checkout com a primeira cobrança depois do mês já pago. A assinatura antiga só é removida quando a nova for confirmada. A troca direta pela API exigiria receber os dados do cartão.
+- **Trocar cartão**: abre um novo Checkout com a primeira cobrança depois do mês já pago. A assinatura antiga só é removida quando a nova for confirmada. A troca direta pela API exigiria receber os dados do cartão. Só em dia e com a próxima cobrança a pelo menos **2 dias**, para sobrar tempo de repetir uma remoção que falhe.
+- **Assinar de novo**: a primeira cobrança é a maior entre hoje, o dia seguinte ao teste e o "pago até", para ninguém pagar o mesmo mês duas vezes.
+- **Conferido no Sandbox (27/12/2026)**: a fatura vencida abre sem login em `sandbox.asaas.com` e aceita outro cartão, que passa a ser o da assinatura, com o mesmo vencimento; um segundo Checkout é aceito com assinatura ativa no mesmo cliente, sem nada cobrado no dia; a remoção responde 200 com `deleted: true`, também quando repetida, e não afeta a outra assinatura; a cobrança vencida some junto (não é preciso apagá-la). O host de produção não foi testado.
 - **Pagar fatura atrasada**: abre a fatura no Asaas.
 - **Pronto quando**: trocar o cartão nunca deixa duas assinaturas cobrando.
 - Docs: [Remover assinatura](https://docs.asaas.com/reference/remover-assinatura.md), [FAQ de assinaturas](https://docs.asaas.com/docs/faq-assinaturas.md)

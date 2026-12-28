@@ -285,6 +285,7 @@ public static class Setup
         services.AddScoped<CodigoEmail>();
         services.AddScoped<EmailsConta>();
         // E-mails de acesso (plano 35), enviados pela rotina AsaasEventosProcessador
+        services.AddSingleton<RodizioEmailsAcesso>();
         services.AddScoped<EmailsAcesso>();
 
         // Arquivos do evento: disco, fora do wwwroot (Arquivos:Pasta vazio = <ContentRoot>/App_Data/arquivos)

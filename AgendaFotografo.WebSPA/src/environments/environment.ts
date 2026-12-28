@@ -200,6 +200,11 @@ export const environment = {
         situacao: `${baseUrl}/Assinatura/Situacao`,
         assinar: `${baseUrl}/Assinatura/Assinar`,
         conferir: `${baseUrl}/Assinatura/Conferir`,
+        cancelar: `${baseUrl}/Assinatura/Cancelar`,
+        trocarCartao: `${baseUrl}/Assinatura/TrocarCartao`,
+        fatura: `${baseUrl}/Assinatura/Fatura`,
+        voltarAAssinar: `${baseUrl}/Assinatura/VoltarAAssinar`,
+        historico: `${baseUrl}/Assinatura/Historico`,
     },
     // Financeiro do coordenador (plano 22; só o Assinante).
     Lancamento: {

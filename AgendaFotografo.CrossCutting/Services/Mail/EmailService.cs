@@ -18,6 +18,12 @@ public class EmailService(IOptions<MailSettings> options, ModoEmail modo, string
     private readonly string? _pastaEmails = pastaEmails;
     private readonly ILogger<EmailService> _logger = logger;
 
+    /// <summary>
+    /// Chave em <see cref="Exception.Data"/>: a falha veio depois de a mensagem começar a ser transmitida, sem resposta do servidor,
+    /// então ela pode ter sido entregue e não deve ser reenviada.
+    /// </summary>
+    public const string EntregaIncerta = "EntregaIncerta";
+
     private const int TimeoutMs = 30_000;
     private static readonly TimeSpan TimeoutRegex = TimeSpan.FromSeconds(2);
 
@@ -76,8 +82,25 @@ public class EmailService(IOptions<MailSettings> options, ModoEmail modo, string
 
         await smtp.ConnectAsync(_settings.Host, _settings.Port, seguranca, cancellationToken);
         await smtp.AuthenticateAsync(usuario, _settings.Password, cancellationToken);
-        await smtp.SendAsync(message, cancellationToken);
-        await smtp.DisconnectAsync(true, cancellationToken);
+        try
+        {
+            await smtp.SendAsync(message, cancellationToken);
+        }
+        catch (Exception ex) when (ex is not SmtpCommandException) // recusa do servidor: com certeza não foi entregue
+        {
+            ex.Data[EntregaIncerta] = true;
+            throw;
+        }
+
+        try
+        {
+            await smtp.DisconnectAsync(true, cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            // A mensagem já foi aceita: falha ao desconectar não é falha de envio
+            _logger.LogWarning("Falha ao desconectar do SMTP depois do envio. Erro={Erro}", ex.GetType().Name);
+        }
     }
 
     /// <summary>Modo Pasta (só Development): grava <c>aaaaMMdd-HHmmss-fff.html</c> com um comentário no topo (Para e Assunto).</summary>

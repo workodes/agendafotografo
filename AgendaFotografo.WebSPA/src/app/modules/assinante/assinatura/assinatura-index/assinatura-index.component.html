@@ -3,7 +3,7 @@
 
     <div class="flex flex-col flex-auto min-h-0 overflow-auto py-4 px-4 sm:px-6 md:px-8">
         <section class="w-full max-w-xl shrink-0 rounded-2xl border bg-card p-4 sm:p-6 shadow" aria-label="Assinatura"
-            [attr.aria-busy]="carregando || enviando">
+            [attr.aria-busy]="carregando || ocupado">
 
             <!-- Plano 35: tela de bloqueio -->
             <div *ngIf="bloqueado" class="mb-4 flex items-start gap-3 rounded-lg bg-red-100 p-3 text-red-900" role="status">
@@ -36,10 +36,19 @@
             </div>
 
             <ng-container *ngIf="!carregando && !erroCarga && situacao">
+                <!-- Plano 36: assinatura cancelada (dá para assinar de novo logo abaixo) -->
+                <div *ngIf="canceladaVisivel" class="mb-4 flex items-start gap-3" role="status">
+                    <mat-icon class="shrink-0 text-hint" svgIcon="heroicons_outline:x-circle"></mat-icon>
+                    <div class="min-w-0">
+                        <h2 class="text-lg font-semibold">Assinatura cancelada.</h2>
+                        <p *ngIf="situacao.UsaAte" class="text-secondary">Você usa até {{ formatarData(situacao.UsaAte) }}.</p>
+                    </div>
+                </div>
+
                 <p *ngIf="estado === 'indisponivel'" class="break-words font-medium" role="status">{{ situacao.Mensagem }}</p>
 
                 <!-- Já tem assinatura -->
-                <div *ngIf="pagamento" class="flex flex-col gap-4">
+                <div *ngIf="pagamento && !voltando" class="flex flex-col gap-4">
                     <div class="flex items-start gap-3" role="status">
                         <mat-icon class="shrink-0" [ngClass]="pagamento.cor" [svgIcon]="pagamento.icone"></mat-icon>
                         <div class="min-w-0">
@@ -48,7 +57,115 @@
                         </div>
                     </div>
                     <ng-container *ngTemplateOutlet="plano"></ng-container>
+
+                    <p *ngIf="trocaNaoConcluida" class="rounded-lg bg-amber-100 p-3 text-amber-900" role="status">
+                        A troca não foi concluída. Seu cartão atual continua valendo.
+                    </p>
+                    <p *ngIf="trocarDepois" class="text-sm text-secondary">Para trocar o cartão, espere passar a cobrança de {{ trocarDepois }}.</p>
+
+                    <ng-container *ngIf="trocaVisivel">
+                        <p *ngIf="confirmandoTroca" role="status">Confirmando a troca do cartão. Costuma levar alguns segundos.</p>
+                        <p *ngIf="!trocaNaoConcluida && !confirmandoTroca" role="status">Conclua a troca na outra aba. Seu cartão atual continua valendo.</p>
+                        <button *ngIf="situacao.PodeTrocarCartao && !confirmandoTroca" mat-flat-button color="primary" type="button" class="min-h-[44px] w-full" [disabled]="ocupado" (click)="trocarCartao()">
+                            {{ acao === 'trocar' ? 'Abrindo a troca' : 'Abrir de novo' }}
+                        </button>
+                    </ng-container>
+
+                    <button *ngIf="voltarVisivel" mat-flat-button color="primary" type="button" class="min-h-[44px] w-full" [disabled]="ocupado" (click)="iniciarVolta()">
+                        Voltar a assinar
+                    </button>
+
+                    <ng-container *ngIf="faturaVisivel">
+                        <p *ngIf="vigiando === 'fatura'" role="status">Conclua o pagamento na outra aba. Esta tela se atualiza sozinha.</p>
+                        <button mat-flat-button color="primary" type="button" class="min-h-[44px] w-full" [disabled]="ocupado" (click)="pagarFatura()">
+                            {{ acao === 'fatura' ? 'Abrindo a fatura' : vigiando === 'fatura' ? 'Abrir a fatura de novo' : 'Pagar fatura' }}
+                        </button>
+                    </ng-container>
                 </div>
+
+                <!-- 2. Só os dados que faltam (também o "Voltar a assinar", com o aviso do que ele faz) -->
+                <form *ngIf="formularioVisivel" class="flex flex-col gap-4" [formGroup]="form" (ngSubmit)="assinar()" novalidate>
+                    <h2 class="text-lg font-semibold outline-none" tabindex="-1" data-foco>{{ voltando ? 'Voltar a assinar' : 'Dados para o pagamento' }}</h2>
+
+                    <div *ngIf="voltando" class="flex flex-col gap-3">
+                        <div>
+                            <p class="break-words text-xl font-semibold">{{ voltaPlano }}</p>
+                            <p class="text-lg">{{ voltaPreco }}</p>
+                        </div>
+                        <p *ngIf="voltaAviso">{{ voltaAviso }}</p>
+                        <p class="rounded-lg bg-amber-100 p-3 text-amber-900">
+                            Sua assinatura anterior será encerrada e passa a valer a nova, com o valor e a data acima.
+                            <ng-container *ngIf="!bloqueado">Seu acesso pode ser bloqueado até o novo pagamento ser confirmado.</ng-container>
+                        </p>
+                    </div>
+
+                    <div *ngIf="form.controls.ASS_CPF_CNPJ.enabled" class="flex flex-col gap-2">
+                        <mat-form-field appearance="fill" floatLabel="always" subscriptSizing="dynamic" class="fuse-mat-rounded fuse-mat-dense w-full">
+                            <mat-label>CPF/CNPJ</mat-label>
+                            <input matInput formControlName="ASS_CPF_CNPJ" required mask="000.000.000-00||00.000.000/0000-00" inputmode="numeric" autocomplete="off" aria-describedby="assinatura-documento-texto">
+                            <mat-error>{{ mensagemCampo('ASS_CPF_CNPJ') }}</mat-error>
+                        </mat-form-field>
+                        <p id="assinatura-documento-texto" class="text-sm text-secondary">
+                            Este documento também liga sua conta às equipes: você verá os eventos em que um coordenador escalou este CPF ou CNPJ.
+                            Depois de salvo, só o suporte pode alterar.
+                        </p>
+                    </div>
+
+                    <fieldset *ngIf="pedeContato" class="flex min-w-0 flex-col gap-3" aria-describedby="assinatura-contato-texto">
+                        <legend class="sr-only">Dados para o pagamento</legend>
+                        <p id="assinatura-contato-texto" class="text-sm text-secondary">
+                            O Asaas, que processa o pagamento, pede estes dados. O endereço não fica guardado no quemclica.
+                        </p>
+
+                        <ng-container *ngIf="form.controls.Telefone.enabled">
+                            <mat-form-field appearance="fill" floatLabel="always" subscriptSizing="dynamic" class="fuse-mat-rounded fuse-mat-dense w-full">
+                                <mat-label>Telefone com DDD</mat-label>
+                                <input matInput formControlName="Telefone" required mask="(00) 0000-0000||(00) 00000-0000" type="tel" inputmode="tel" autocomplete="tel-national">
+                                <mat-error>{{ mensagemCampo('Telefone') }}</mat-error>
+                            </mat-form-field>
+                        </ng-container>
+
+                        <ng-container *ngIf="form.controls.Cep.enabled">
+                            <mat-form-field appearance="fill" floatLabel="always" subscriptSizing="dynamic" class="fuse-mat-rounded fuse-mat-dense w-full">
+                                <mat-label>CEP</mat-label>
+                                <input matInput formControlName="Cep" required mask="00000-000" inputmode="numeric" autocomplete="postal-code">
+                                <mat-error>{{ mensagemCampo('Cep') }}</mat-error>
+                            </mat-form-field>
+                            <mat-form-field appearance="fill" floatLabel="always" subscriptSizing="dynamic" class="fuse-mat-rounded fuse-mat-dense w-full">
+                                <mat-label>Endereço</mat-label>
+                                <input matInput formControlName="Endereco" required maxlength="200" autocomplete="address-line1">
+                                <mat-error>{{ mensagemCampo('Endereco') }}</mat-error>
+                            </mat-form-field>
+                            <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                                <mat-form-field appearance="fill" floatLabel="always" subscriptSizing="dynamic" class="fuse-mat-rounded fuse-mat-dense w-full min-w-0">
+                                    <mat-label>Número</mat-label>
+                                    <input matInput formControlName="Numero" required maxlength="10" autocomplete="on">
+                                    <mat-error>{{ mensagemCampo('Numero') }}</mat-error>
+                                </mat-form-field>
+                                <mat-form-field appearance="fill" floatLabel="always" subscriptSizing="dynamic" class="fuse-mat-rounded fuse-mat-dense w-full min-w-0 sm:col-span-2">
+                                    <mat-label>Complemento (opcional)</mat-label>
+                                    <input matInput formControlName="Complemento" maxlength="100" autocomplete="address-line2">
+                                    <mat-error>{{ mensagemCampo('Complemento') }}</mat-error>
+                                </mat-form-field>
+                            </div>
+                            <mat-form-field appearance="fill" floatLabel="always" subscriptSizing="dynamic" class="fuse-mat-rounded fuse-mat-dense w-full">
+                                <mat-label>Bairro</mat-label>
+                                <input matInput formControlName="Bairro" required maxlength="100" autocomplete="address-level3">
+                                <mat-error>{{ mensagemCampo('Bairro') }}</mat-error>
+                            </mat-form-field>
+                        </ng-container>
+                    </fieldset>
+
+                    <p *ngIf="voltando ? voltaSoConfirmaCartao : soConfirmaCartao" class="text-sm text-secondary">
+                        Hoje nada é cobrado. A página do Asaas fala em "Pagar", mas só confirma o seu cartão.
+                    </p>
+                    <div class="flex flex-col gap-2">
+                        <button mat-flat-button color="primary" type="submit" class="min-h-[44px] w-full" [disabled]="enviando">
+                            {{ enviando ? 'Abrindo o pagamento' : 'Ir para o pagamento' }}
+                        </button>
+                        <button mat-button type="button" class="min-h-[44px] w-full" [disabled]="enviando" (click)="voltar()">Voltar</button>
+                    </div>
+                </form>
 
                 <ng-container *ngIf="estado === 'nova' || estado === 'aguardando'">
                     <!-- 1. O plano e um botão -->
@@ -61,7 +178,7 @@
                         </p>
                         <ng-container *ngTemplateOutlet="plano"></ng-container>
                         <p *ngIf="aviso && !pendencia">{{ aviso }}</p>
-                        <button *ngIf="!pendencia" mat-flat-button color="primary" type="button" class="min-h-[44px] w-full" [disabled]="enviando" (click)="continuar()">
+                        <button *ngIf="!pendencia" mat-flat-button color="primary" type="button" class="min-h-[44px] w-full" [disabled]="ocupado" (click)="continuar()">
                             {{ enviando ? 'Abrindo o pagamento' : 'Assinar' }}
                         </button>
                         <p *ngIf="soConfirmaCartao && !faltamDados && !pendencia" class="text-sm text-secondary">
@@ -69,83 +186,12 @@
                         </p>
                     </div>
 
-                    <!-- 2. Só os dados que faltam -->
-                    <form *ngIf="passo === 'dados'" class="flex flex-col gap-4" [formGroup]="form" (ngSubmit)="assinar()" novalidate>
-                        <h2 class="text-lg font-semibold outline-none" tabindex="-1" data-foco>Dados para o pagamento</h2>
-
-                        <div *ngIf="form.controls.ASS_CPF_CNPJ.enabled" class="flex flex-col gap-2">
-                            <mat-form-field appearance="fill" floatLabel="always" subscriptSizing="dynamic" class="fuse-mat-rounded fuse-mat-dense w-full">
-                                <mat-label>CPF/CNPJ</mat-label>
-                                <input matInput formControlName="ASS_CPF_CNPJ" required mask="000.000.000-00||00.000.000/0000-00" inputmode="numeric" autocomplete="off" aria-describedby="assinatura-documento-texto">
-                                <mat-error>{{ mensagemCampo('ASS_CPF_CNPJ') }}</mat-error>
-                            </mat-form-field>
-                            <p id="assinatura-documento-texto" class="text-sm text-secondary">
-                                Este documento também liga sua conta às equipes: você verá os eventos em que um coordenador escalou este CPF ou CNPJ.
-                                Depois de salvo, só o suporte pode alterar.
-                            </p>
-                        </div>
-
-                        <fieldset *ngIf="pedeContato" class="flex min-w-0 flex-col gap-3" aria-describedby="assinatura-contato-texto">
-                            <legend class="sr-only">Dados para o pagamento</legend>
-                            <p id="assinatura-contato-texto" class="text-sm text-secondary">
-                                O Asaas, que processa o pagamento, pede estes dados. O endereço não fica guardado no quemclica.
-                            </p>
-
-                            <ng-container *ngIf="form.controls.Telefone.enabled">
-                                <mat-form-field appearance="fill" floatLabel="always" subscriptSizing="dynamic" class="fuse-mat-rounded fuse-mat-dense w-full">
-                                    <mat-label>Telefone com DDD</mat-label>
-                                    <input matInput formControlName="Telefone" required mask="(00) 0000-0000||(00) 00000-0000" type="tel" inputmode="tel" autocomplete="tel-national">
-                                    <mat-error>{{ mensagemCampo('Telefone') }}</mat-error>
-                                </mat-form-field>
-                            </ng-container>
-
-                            <ng-container *ngIf="form.controls.Cep.enabled">
-                                <mat-form-field appearance="fill" floatLabel="always" subscriptSizing="dynamic" class="fuse-mat-rounded fuse-mat-dense w-full">
-                                    <mat-label>CEP</mat-label>
-                                    <input matInput formControlName="Cep" required mask="00000-000" inputmode="numeric" autocomplete="postal-code">
-                                    <mat-error>{{ mensagemCampo('Cep') }}</mat-error>
-                                </mat-form-field>
-                                <mat-form-field appearance="fill" floatLabel="always" subscriptSizing="dynamic" class="fuse-mat-rounded fuse-mat-dense w-full">
-                                    <mat-label>Endereço</mat-label>
-                                    <input matInput formControlName="Endereco" required maxlength="200" autocomplete="address-line1">
-                                    <mat-error>{{ mensagemCampo('Endereco') }}</mat-error>
-                                </mat-form-field>
-                                <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                                    <mat-form-field appearance="fill" floatLabel="always" subscriptSizing="dynamic" class="fuse-mat-rounded fuse-mat-dense w-full min-w-0">
-                                        <mat-label>Número</mat-label>
-                                        <input matInput formControlName="Numero" required maxlength="10" autocomplete="on">
-                                        <mat-error>{{ mensagemCampo('Numero') }}</mat-error>
-                                    </mat-form-field>
-                                    <mat-form-field appearance="fill" floatLabel="always" subscriptSizing="dynamic" class="fuse-mat-rounded fuse-mat-dense w-full min-w-0 sm:col-span-2">
-                                        <mat-label>Complemento (opcional)</mat-label>
-                                        <input matInput formControlName="Complemento" maxlength="100" autocomplete="address-line2">
-                                        <mat-error>{{ mensagemCampo('Complemento') }}</mat-error>
-                                    </mat-form-field>
-                                </div>
-                                <mat-form-field appearance="fill" floatLabel="always" subscriptSizing="dynamic" class="fuse-mat-rounded fuse-mat-dense w-full">
-                                    <mat-label>Bairro</mat-label>
-                                    <input matInput formControlName="Bairro" required maxlength="100" autocomplete="address-level3">
-                                    <mat-error>{{ mensagemCampo('Bairro') }}</mat-error>
-                                </mat-form-field>
-                            </ng-container>
-                        </fieldset>
-
-                        <p *ngIf="soConfirmaCartao" class="text-sm text-secondary">
-                            Hoje nada é cobrado. A página do Asaas fala em "Pagar", mas só confirma o seu cartão.
-                        </p>
-                        <div class="flex flex-col gap-2">
-                            <button mat-flat-button color="primary" type="submit" class="min-h-[44px] w-full" [disabled]="enviando">
-                                {{ enviando ? 'Abrindo o pagamento' : 'Ir para o pagamento' }}
-                            </button>
-                            <button mat-button type="button" class="min-h-[44px] w-full" [disabled]="enviando" (click)="voltar()">Voltar</button>
-                        </div>
-                    </form>
-
                     <!-- 3. Espera: a tela muda sozinha -->
                     <div *ngIf="passo === 'espera'" class="flex flex-col items-center gap-4 py-4 text-center">
                         <mat-spinner diameter="40" aria-hidden="true"></mat-spinner>
                         <div role="status">
                             <h2 class="text-lg font-semibold outline-none" tabindex="-1" data-foco>{{ voltouPago ? 'Confirmando sua assinatura' : 'Conclua o pagamento na outra aba' }}</h2>
+                            <p *ngIf="encerrouAnterior && !voltouPago" class="mt-1">Sua assinatura anterior foi encerrada.</p>
                             <p class="mt-1 text-secondary">
                                 {{ voltouPago ? 'Costuma levar alguns segundos. Se demorar, pode sair: a assinatura aparece aqui depois.' : 'Depois, volte aqui. Esta tela se atualiza sozinha.' }}
                             </p>
@@ -155,6 +201,45 @@
                         </button>
                     </div>
                 </ng-container>
+
+                <!-- Plano 36: ações discretas -->
+                <div *ngIf="!voltando && (pagamento || (temHistorico && !historicoAberto))" class="mt-4 flex flex-col gap-2 border-t pt-3">
+                    <button *ngIf="trocarVisivel" mat-button type="button" class="min-h-[44px] w-full" [disabled]="ocupado" (click)="trocarCartao()">
+                        {{ acao === 'trocar' ? 'Abrindo a troca' : 'Trocar cartão' }}
+                    </button>
+                    <button *ngIf="temHistorico && !historicoAberto" mat-button type="button" class="min-h-[44px] w-full" [disabled]="ocupado" (click)="abrirHistorico()">
+                        Ver pagamentos
+                    </button>
+                    <button *ngIf="pagamento" mat-button color="warn" type="button" class="min-h-[44px] w-full" [disabled]="ocupado" (click)="cancelar()">
+                        {{ acao === 'cancelar' ? 'Cancelando' : 'Cancelar assinatura' }}
+                    </button>
+                </div>
+
+                <!-- Plano 36: histórico, lido do Asaas só no clique -->
+                <section *ngIf="historicoAberto && temHistorico && !voltando" class="mt-4 border-t pt-3" aria-labelledby="assinatura-pagamentos">
+                    <div class="flex items-center justify-between gap-2">
+                        <h2 id="assinatura-pagamentos" class="text-lg font-semibold">Pagamentos</h2>
+                        <button mat-button type="button" class="min-h-[44px]" (click)="fecharHistorico()">Fechar</button>
+                    </div>
+                    <div *ngIf="!historico && !erroHistorico" class="flex items-center gap-3 py-2" role="status">
+                        <mat-spinner diameter="24" aria-hidden="true"></mat-spinner>
+                        <span>Carregando</span>
+                    </div>
+                    <div *ngIf="erroHistorico" class="flex flex-col items-start gap-3 py-2">
+                        <p role="alert" class="whitespace-pre-line break-words">{{ erroHistorico }}</p>
+                        <button mat-stroked-button type="button" class="min-h-[44px]" (click)="abrirHistorico()">Tentar de novo</button>
+                    </div>
+                    <p *ngIf="historico && !historico.length" class="py-2 text-secondary" role="status">Nenhum pagamento ainda.</p>
+                    <ul *ngIf="historico?.length" class="divide-y">
+                        <li *ngFor="let c of historico" class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-3">
+                            <span class="tabular-nums">{{ formatarData(c.Vencimento) }}</span>
+                            <span class="ml-auto tabular-nums font-medium">{{ formatarMoeda(c.Valor) }}</span>
+                            <span class="w-24 shrink-0 text-right">
+                                <span class="inline-block whitespace-nowrap rounded-full px-3 py-1 text-xs font-semibold" [ngClass]="seloCobranca(c.Situacao).classe">{{ seloCobranca(c.Situacao).texto }}</span>
+                            </span>
+                        </li>
+                    </ul>
+                </section>
             </ng-container>
 
             <ng-template #plano>
@@ -164,9 +249,13 @@
                 </div>
             </ng-template>
 
+            <div role="status">
+                <p *ngIf="info" class="mt-4 rounded-lg bg-green-100 p-3 font-medium text-green-900">{{ info }}</p>
+            </div>
+
             <!-- Região sempre presente, para o leitor de tela anunciar o erro -->
             <div role="alert">
-                <p *ngIf="erro && erro !== situacao?.Mensagem" class="mt-4 whitespace-pre-line break-words rounded-lg bg-red-100 p-3 font-medium text-red-900">{{ erro }}</p>
+                <p *ngIf="erro && erro !== situacao?.Mensagem" class="mt-4 whitespace-pre-line break-words rounded-lg bg-red-100 p-3 font-medium text-red-900">{{ erroExibido }}</p>
             </div>
         </section>
     </div>

@@ -43,7 +43,7 @@ export async function prepararLogo(): Promise<void> {
     }
 }
 
-export function desenharAbaPagamento(aba: Window, planoNome: string, valor: string): void {
+export function desenharAbaPagamento(aba: Window, planoNome: string, valor: string, titulo = 'Preparando seu pagamento'): void {
     const doc = aba.document;
     const criar = (tag: string, texto = '', classe = ''): HTMLElement => {
         const el = doc.createElement(tag);
@@ -73,7 +73,7 @@ export function desenharAbaPagamento(aba: Window, planoNome: string, valor: stri
     const aviso = criar('div');
     aviso.setAttribute('role', 'status');
     aviso.append(
-        criar('h1', 'Preparando seu pagamento'),
+        criar('h1', titulo),
         criar('p', 'Você vai para a página do Asaas, a empresa que processa os pagamentos do quemclica.', 'texto'),
     );
     const plano = criar('p', '', 'plano');

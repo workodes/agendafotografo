@@ -19,6 +19,24 @@ Modelo de acesso: Assinante + área administrativa (multi-tenant)
 - teste.hoje34@agendafotografo.test (plano "Coordenador", Organizador; criada em 27/12/2026 pelo cadastro do site no teste do plano 34; teste encerrado pelo Admin em 20/12/2026; assinatura paga pelo Checkout e depois removida no Sandbox: Cancelada, pago até 27/01/2027; senha padrão de teste)
 - teste.futura34@agendafotografo.test (plano "Fotógrafo", Individual, com teste grátis; criada em 27/12/2026 no teste do plano 34; atraso, pagamento e estorno no Sandbox, depois removida: Cancelada sem mês pago; senha padrão de teste)
 - teste.multi34@agendafotografo.test (plano "Fotógrafo", Individual, com teste grátis; criada em 27/12/2026 no teste do plano 34; assinatura semanal criada pela API do Sandbox para ter várias cobranças, depois removida: Cancelada; senha padrão de teste)
+- teste.org35@agendafotografo.test (plano "Coordenador", Organizador; criada em 27/12/2026 no teste do plano 35; teste até 16/01/2027 posto pelo Admin; assinatura paga, estornada e removida no Sandbox; 2 membros inativos; senha padrão de teste)
+- teste.ind35@agendafotografo.test (plano "Fotógrafo", Individual; teste encerrado em 26/12/2026; sem assinatura: fica bloqueada quando o bloqueio está ligado; senha padrão de teste)
+- teste.estorno35@agendafotografo.test (plano "Fotógrafo", Individual; teste encerrado em 26/12/2026; pago e estornado no Sandbox, assinatura removida: Cancelada; senha padrão de teste)
+- teste.atraso35@agendafotografo.test (plano "Coordenador", Organizador; teste até 06/01/2027; assinatura com cobrança vencida no Sandbox, depois removida: Cancelada; senha padrão de teste)
+- teste.unico35@agendafotografo.test (plano "Fotógrafo", Individual; já usou o teste, passou pelo Gratuito; teste com data 26/12/2026 no fim do plano 35; senha padrão de teste)
+- teste.a36@agendafotografo.test (plano "Fotógrafo", Individual; criada em 27/12/2026 no teste do plano 36 pelo cadastro do site; troca de cartão com a API desligada e fatura vencida paga pela página; assinaturas removidas no Sandbox: Cancelada, pago até 25/01/2027; senha padrão de teste)
+- teste.b36@agendafotografo.test (plano "Fotógrafo", Individual; teste encerrado em 26/12/2026; plano 36: troca de cartão, cancelar e assinar de novo com mês pago; Cancelada, pago até 27/01/2027; senha padrão de teste)
+- teste.c36@agendafotografo.test (plano "Fotógrafo", Individual; plano 36: margem de 2 dias, cancelamento em duas abas e em atraso; Cancelada sem mês pago, "sem prazo" (data do teste apagada pelo Admin); senha padrão de teste)
+- teste.d36@agendafotografo.test (plano "Fotógrafo", Individual, com teste grátis; plano 36: troca paga com a API desligada, resolvida sem abrir a tela; Cancelada; senha padrão de teste)
+- teste.e36@agendafotografo.test (plano "Fotógrafo", Individual; plano 36: cancelar com o Checkout de troca aberto e já pago; Cancelada, "sem prazo" (data do teste apagada pelo Admin); senha padrão de teste)
+- teste.f36@agendafotografo.test (plano "Coordenador", Organizador; teste encerrado em 26/12/2026; plano 36: conta bloqueada, primeira assinatura, telas em 360 px; Cancelada, pago até 27/01/2027; senha padrão de teste)
+- teste.g36@agendafotografo.test (plano "Fotógrafo", Individual; teste encerrado em 26/12/2026; plano 36: pago, estornado, cancelado e assinado de novo; Cancelada, pago até 27/01/2027; senha padrão de teste)
+- teste.h36@agendafotografo.test (plano "Teste 36 preco", inativo, Individual; plano 36: mudança de preço e cancelamento em atraso; Cancelada; senha padrão de teste)
+- teste.j36@agendafotografo.test (plano "Fotógrafo", Individual, teste encerrado; Ajuste 1 do plano 36: estorno e pagamento abandonado; Cancelada; senha padrão de teste)
+- teste.k36@agendafotografo.test (plano "Teste 36 preco", inativo, "sem prazo"; Ajuste 1: volta com preço novo e estorno sem prazo; Cancelada; senha padrão de teste)
+- teste.l36@agendafotografo.test (plano "Fotógrafo", Individual, teste encerrado; Ajuste 1: duas abas, tela desatualizada e troca de cartão; Cancelada, pago até 27/01/2027; senha padrão de teste)
+- teste.m36@agendafotografo.test (plano "Fotógrafo", Individual, "sem prazo"; Ajuste 1: atraso com fatura recente; Cancelada; senha padrão de teste)
+- teste.n36@agendafotografo.test (plano "Fotógrafo", Individual, teste encerrado; Ajuste 1: troca aberta, estorno e volta; Cancelada; senha padrão de teste)
 
 Situação no Asaas Sandbox depois do teste do plano 33 (25/12/2026): `teste.clique32` e `teste.volta33` têm assinatura criada; `teste.assinante31` teve Checkout aberto e não pago (teste de vencimento); `teste.abas32` não tem assinatura; `teste.semdoc32` está "Sem prazo" (não assina). A senha do Admin neste banco não é a do seed: ela fica fora do git, em `agendafotografo-wip/admin-teste.txt` (pasta irmã do repositório, linhas `login=` e `senha=`).
 
@@ -36,3 +54,4 @@ As senhas de A e B (redefinidas em 05/11/2026) ficam fora do projeto, em
 
 ## Fotografo
 - teste.fotografo31@agendafotografo.test (plano Gratuito, criada em 22/12/2026 por `/sign-up/fotografo`; senha padrão de teste)
+- teste.foto35@agendafotografo.test (plano Gratuito, criada em 27/12/2026 no teste do plano 35, pelo convite; tem uma candidatura em evento já excluído; senha padrão de teste)

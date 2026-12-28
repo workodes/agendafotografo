@@ -28,4 +28,22 @@ export interface SituacaoAssinatura {
     PagoAte: string | null;
     /** Plano 35: a conta está bloqueada por falta de pagamento. */
     AcessoBloqueado?: boolean;
+    /** Plano 36: já teve assinatura e não há vigente (pode vir com `Status` Aguardando, de quem começou a assinar de novo). */
+    Cancelada?: boolean;
+    /** "AAAA-MM-DD" ou null: maior data entre o teste e o "pago até", se for de hoje em diante. */
+    UsaAte?: string | null;
+    /** "AAAA-MM-DD" ou null: só com a assinatura em dia. */
+    ProximaCobranca?: string | null;
+    /** Continua verdadeiro com a troca aberta ("Abrir de novo"). */
+    PodeTrocarCartao?: boolean;
+    /** Atrasada sem o primeiro pagamento estornado; falso numa Atrasada = o pagamento foi desfeito. */
+    PodePagarFatura?: boolean;
+    TrocaEmAndamento?: boolean;
+    /** "Voltar a assinar": a assinatura nova (numa vigente, os campos de cima são os contratados). Só com Atrasada em plano que pode ser
+     * assinado; sem `PrecoAtual`, a volta não é oferecida. */
+    PlanoAtualNome?: string | null;
+    PrecoAtual?: number | null;
+    /** "AAAA-MM-DD" ou null. */
+    PrimeiraCobrancaAoVoltar?: string | null;
+    CobrancaHojeAoVoltar?: boolean;
 }

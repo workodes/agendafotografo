@@ -1,5 +1,6 @@
 // Regras puras da assinatura: tela "Minha assinatura" (planos 33 e 34) e selo do Admin (plano 34).
 import { SituacaoAssinatura } from 'app/models/DTOs/responses/SituacaoAssinatura';
+import { SituacaoCobranca } from 'app/models/enums/SituacaoCobranca';
 import { SituacaoPagamento } from 'app/models/enums/SituacaoPagamento';
 import { StatusAssinatura } from 'app/models/enums/StatusAssinatura';
 import { formatarData } from './data-evento';
@@ -30,19 +31,29 @@ export interface ResumoPagamento {
 export function resumoPagamento(s: SituacaoAssinatura): ResumoPagamento {
     const pagoAte = formatarData(s.PagoAte);
     const primeira = formatarData(s.PrimeiraCobranca);
+    const proxima = formatarData(s.ProximaCobranca);
     const certo = { icone: 'heroicons_outline:check-circle', cor: 'text-green-700' };
     // A linha Atrasada manda mesmo que o Pagamento não venha.
     const pagamento = s.Status === StatusAssinatura.Atrasada ? SituacaoPagamento.EmAtraso : s.Pagamento;
     switch (pagamento) {
-        case SituacaoPagamento.EmAtraso:
+        case SituacaoPagamento.EmAtraso: {
+            const atraso = { icone: 'heroicons_outline:exclamation-triangle', cor: 'text-red-700' };
+            // Plano 36: sem fatura a pagar numa assinatura em atraso = o primeiro pagamento foi desfeito.
+            if (s.PodePagarFatura === false) {
+                return { titulo: 'O pagamento foi desfeito', textos: s.PrecoAtual === null || s.PrecoAtual === undefined ? [] : ['Para voltar, assine de novo.'], ...atraso };
+            }
             return {
                 titulo: 'Pagamento em atraso',
-                textos: ['Fale com o suporte.', ...(pagoAte ? [`Pago até ${pagoAte}.`] : [])],
-                icone: 'heroicons_outline:exclamation-triangle',
-                cor: 'text-red-700',
+                textos: [...(s.PodePagarFatura ? [] : ['Fale com o suporte.']), ...(pagoAte ? [`Pago até ${pagoAte}.`] : [])],
+                ...atraso,
             };
+        }
         case SituacaoPagamento.Confirmado:
-            return { titulo: 'Pagamento confirmado', textos: pagoAte ? [`Pago até ${pagoAte}.`] : [], ...certo };
+            return {
+                titulo: 'Pagamento confirmado',
+                textos: proxima ? [`Próxima cobrança em ${proxima}.`] : pagoAte ? [`Pago até ${pagoAte}.`] : [],
+                ...certo,
+            };
         case SituacaoPagamento.EmConfirmacao:
             return {
                 titulo: 'Confirmando seu pagamento',
@@ -51,7 +62,12 @@ export function resumoPagamento(s: SituacaoAssinatura): ResumoPagamento {
                 cor: 'text-amber-700',
             };
         default:
-            return { titulo: 'Assinatura criada', textos: primeira ? [`Primeira cobrança em ${primeira}.`] : [], ...certo };
+            return {
+                titulo: 'Assinatura criada',
+                textos: primeira && (!proxima || proxima === primeira) ? [`Primeira cobrança em ${primeira}.`]
+                    : proxima ? [`Próxima cobrança em ${proxima}.`] : [],
+                ...certo,
+            };
     }
 }
 
@@ -125,6 +141,30 @@ export function linkPagamentoSeguro(link: string | null | undefined): string | n
     } catch {
         return null;
     }
+}
+
+export interface SeloCobranca {
+    texto: string;
+    classe: string;
+}
+
+/** Selo de cada cobrança no histórico (plano 36), sempre com texto. */
+export function seloCobranca(situacao: SituacaoCobranca): SeloCobranca {
+    switch (situacao) {
+        case SituacaoCobranca.Paga: return { texto: 'Paga', classe: 'bg-green-100 text-green-800' };
+        case SituacaoCobranca.AVencer: return { texto: 'A vencer', classe: SELO_NEUTRO };
+        case SituacaoCobranca.Vencida: return { texto: 'Vencida', classe: 'bg-red-100 text-red-800' };
+        case SituacaoCobranca.Estornada: return { texto: 'Estornada', classe: SELO_NEUTRO };
+        case SituacaoCobranca.Contestada: return { texto: 'Contestada', classe: 'bg-red-100 text-red-800' };
+        default: return { texto: 'Em análise', classe: 'bg-amber-100 text-amber-900' };
+    }
+}
+
+/** Confirmação do cancelamento (plano 36). `usaAte` é o `UsaAte` da API; sem data e já bloqueada, não há o que avisar. */
+export function mensagemCancelamento(usaAte: string | null | undefined, bloqueada: boolean): string {
+    const data = formatarData(usaAte);
+    const uso = data ? `Você usa até ${data}. ` : bloqueada ? '' : 'Seu acesso pode ser bloqueado agora. ';
+    return `Nenhuma cobrança nova será feita. ${uso}O valor já pago não é devolvido.`;
 }
 
 /** A assinatura precisa do suporte: insistir não resolve. Textos exatos da API (`Assinaturas.MsgPendencia` e `MsgJaTemAssinatura`). */
