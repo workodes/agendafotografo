@@ -5,7 +5,7 @@
             <ng-container *ngIf="!ehNovo">
                 <span class="leading-none rounded-full px-3 py-1.5 text-xs font-semibold inline-flex items-center shrink-0"
                     [ngClass]="assinante?.ASS_ATIVO ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'">
-                    {{ assinante?.ASS_ATIVO ? 'Ativo' : 'Bloqueado' }}
+                    {{ assinante?.ASS_ATIVO ? 'Ativo' : 'Bloqueado pelo Admin' }}
                 </span>
                 <span *ngIf="assinante?.ExigirTrocaSenha"
                     class="leading-none rounded-full px-3 py-1.5 text-xs font-semibold inline-flex items-center shrink-0 bg-amber-100 text-amber-900">
@@ -18,7 +18,7 @@
         </button>
     </div>
 
-    <div class="flex flex-col flex-1 min-h-0 overflow-auto">
+    <div class="flex flex-col flex-1 min-h-0 overflow-y-auto overflow-x-hidden">
         <!-- Dados do acesso (só na edição); Bloquear/Reativar fica no rodapé -->
         <div *ngIf="!ehNovo" class="flex flex-col gap-1.5 mb-4 text-sm">
             <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -59,6 +59,27 @@
                         [ngClass]="selo.classe">{{ selo.texto }}</span>
                     <ng-template #semAssinatura><span class="font-medium">Sem assinatura</span></ng-template>
                 </span>
+            </div>
+            <!-- Plano 37: bloqueio por pagamento, pendência, última conferência e ações da assinatura -->
+            <div *ngIf="selos.length" class="flex flex-wrap items-center gap-2">
+                <span *ngFor="let s of selos" class="rounded-xl px-3 py-1.5 text-xs font-semibold leading-tight" [ngClass]="s.classe">{{ s.texto }}</span>
+            </div>
+            <div *ngIf="podeConferir" class="flex flex-wrap items-center gap-x-4 gap-y-1">
+                <span class="inline-flex flex-wrap items-center gap-2">
+                    <span class="text-secondary">Última conferência no Asaas:</span>
+                    <span class="font-medium">{{ assinante?.AssinaturaConferidaEm ? (assinante?.AssinaturaConferidaEm | date: 'dd/MM/yyyy HH:mm') : 'nunca' }}</span>
+                </span>
+                <button type="button" class="inline-flex items-center gap-1 rounded font-semibold text-primary hover:underline disabled:opacity-50 disabled:no-underline"
+                    [disabled]="acaoEmAndamento || salvando" (click)="conferirAssinatura()">
+                    <mat-icon class="icon-size-4 text-current" svgIcon="heroicons_outline:arrow-path"></mat-icon>
+                    Conferir agora
+                </button>
+                <button *ngIf="temAssinaturaVigente" type="button"
+                    class="inline-flex items-center gap-1 rounded font-semibold text-red-700 hover:underline disabled:opacity-50 disabled:no-underline"
+                    [disabled]="acaoEmAndamento || salvando" (click)="cancelarAssinatura()">
+                    <mat-icon class="icon-size-4 text-current" svgIcon="heroicons_outline:x-circle"></mat-icon>
+                    Cancelar assinatura
+                </button>
             </div>
         </div>
 
@@ -105,7 +126,10 @@
                 <mat-hint>Vale até o fim do dia. Data passada encerra o teste.</mat-hint>
                 <mat-error>{{ erro('ASS_TESTE_ATE') }}</mat-error>
             </mat-form-field>
-            <mat-checkbox formControlName="SEM_PRAZO" class="mt-2">Sem prazo</mat-checkbox>
+            <div class="flex flex-wrap items-center gap-x-4 gap-y-1 mt-2">
+                <mat-checkbox formControlName="SEM_PRAZO">Sem prazo</mat-checkbox>
+                <button *ngIf="!ehNovo" mat-button color="primary" type="button" (click)="somarTrintaDias()">+30 dias</button>
+            </div>
             </ng-container>
         </form>
 
@@ -126,7 +150,7 @@
         </button>
         <div class="flex items-center gap-3 ml-auto">
             <button mat-button type="button" [disabled]="salvando" (click)="voltar()">Cancelar</button>
-            <button mat-flat-button color="primary" type="submit" form="form-assinante" [disabled]="salvando">
+            <button mat-flat-button color="primary" type="submit" form="form-assinante" [disabled]="salvando || acaoEmAndamento">
                 <mat-progress-spinner *ngIf="salvando" diameter="20" mode="indeterminate"></mat-progress-spinner>
                 <span *ngIf="!salvando">Salvar</span>
             </button>

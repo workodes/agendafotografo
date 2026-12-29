@@ -38,6 +38,23 @@ Modelo de acesso: Assinante + área administrativa (multi-tenant)
 - teste.m36@agendafotografo.test (plano "Fotógrafo", Individual, "sem prazo"; Ajuste 1: atraso com fatura recente; Cancelada; senha padrão de teste)
 - teste.n36@agendafotografo.test (plano "Fotógrafo", Individual, teste encerrado; Ajuste 1: troca aberta, estorno e volta; Cancelada; senha padrão de teste)
 
+Contas do teste do plano 37 (27/12/2026; nenhuma assinatura ativa no Sandbox no fim):
+
+- teste.a37@agendafotografo.test (Individual, teste encerrado, assinatura cancelada; senha padrão de teste)
+- teste.b37@agendafotografo.test (Individual, assinatura cancelada; teve assinatura criada à mão; senha padrão de teste)
+- teste.c37@agendafotografo.test (Individual; passou pelo Gratuito e pelo upgrade; teste estendido, assinatura cancelada; senha padrão de teste)
+- teste.d37@agendafotografo.test (Organizador; Checkouts abertos e fechados pelo Admin; senha padrão de teste)
+- teste.e37@agendafotografo.test (Individual "Sem prazo", nunca assinou; senha padrão de teste)
+- teste.f37@agendafotografo.test (Organizador; duas assinaturas, resolvidas; senha padrão de teste)
+- teste.h37@agendafotografo.test (Individual "Sem prazo", assinatura cancelada com mês pago; senha padrão de teste)
+- teste.i37@agendafotografo.test (Organizador, teste encerrado; estorno, cancelada; senha padrão de teste)
+- teste.j37@agendafotografo.test (plano inativo "Teste 37 preco", cancelada; senha padrão de teste)
+- teste.k37@agendafotografo.test (plano inativo "Teste 37 preco", Checkout fechado; senha padrão de teste)
+- teste.l37@agendafotografo.test (Individual, teste encerrado, nunca assinou; senha padrão de teste)
+- teste.m37@agendafotografo.test (Individual, teste encerrado; fatura em atraso paga, cancelada; senha padrão de teste)
+- teste.n37@agendafotografo.test (Individual; reteste: estorno e teste estendido, cancelada; senha padrão de teste)
+- teste.o37@agendafotografo.test (Individual; reteste: Checkout fechado pelo Admin; senha padrão de teste)
+
 Situação no Asaas Sandbox depois do teste do plano 33 (25/12/2026): `teste.clique32` e `teste.volta33` têm assinatura criada; `teste.assinante31` teve Checkout aberto e não pago (teste de vencimento); `teste.abas32` não tem assinatura; `teste.semdoc32` está "Sem prazo" (não assina). A senha do Admin neste banco não é a do seed: ela fica fora do git, em `agendafotografo-wip/admin-teste.txt` (pasta irmã do repositório, linhas `login=` e `senha=`).
 
 Contas criadas pelo Admin em 25/12/2026 para a segunda rodada do teste do plano 33 (plano Individual de teste, senha temporária já trocada pela senha padrão de teste; os planos "Teste 33" foram inativados no fim, fora da landing):

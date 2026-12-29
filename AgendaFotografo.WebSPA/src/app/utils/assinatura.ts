@@ -1,9 +1,10 @@
 // Regras puras da assinatura: tela "Minha assinatura" (planos 33 e 34) e selo do Admin (plano 34).
+import { SUPORTE_WHATSAPP } from 'app/core/constants/Contato';
 import { SituacaoAssinatura } from 'app/models/DTOs/responses/SituacaoAssinatura';
 import { SituacaoCobranca } from 'app/models/enums/SituacaoCobranca';
 import { SituacaoPagamento } from 'app/models/enums/SituacaoPagamento';
 import { StatusAssinatura } from 'app/models/enums/StatusAssinatura';
-import { formatarData } from './data-evento';
+import { formatarData, hojeIso } from './data-evento';
 
 export type EstadoAssinatura = 'indisponivel' | 'nova' | 'aguardando' | 'ativa' | 'atrasada';
 
@@ -25,6 +26,8 @@ export interface ResumoPagamento {
     textos: string[];
     icone: string;
     cor: string;
+    /** A tela acrescenta "Fale com o suporte" com o link do WhatsApp. */
+    suporte?: boolean;
 }
 
 /** O que a tela mostra com assinatura Ativa ou Atrasada. */
@@ -44,7 +47,8 @@ export function resumoPagamento(s: SituacaoAssinatura): ResumoPagamento {
             }
             return {
                 titulo: 'Pagamento em atraso',
-                textos: [...(s.PodePagarFatura ? [] : ['Fale com o suporte.']), ...(pagoAte ? [`Pago até ${pagoAte}.`] : [])],
+                textos: pagoAte ? [`Pago até ${pagoAte}.`] : [],
+                suporte: !s.PodePagarFatura,
                 ...atraso,
             };
         }
@@ -160,16 +164,28 @@ export function seloCobranca(situacao: SituacaoCobranca): SeloCobranca {
     }
 }
 
-/** Confirmação do cancelamento (plano 36). `usaAte` é o `UsaAte` da API; sem data e já bloqueada, não há o que avisar. */
-export function mensagemCancelamento(usaAte: string | null | undefined, bloqueada: boolean): string {
+/**
+ * Confirmação do cancelamento (planos 36 e 37). `usaAte` é o `UsaAte` da API; sem data e já bloqueada, não há o que avisar.
+ * A devolução só é citada para quem tem mês pago ainda valendo (`PagoAte` de hoje em diante). O texto vira HTML no diálogo do Fuse:
+ * só entram aqui frases fixas, a data formatada e o link do suporte.
+ */
+export function mensagemCancelamento(usaAte: string | null | undefined, bloqueada: boolean, pagoAte?: string | null): string {
     const data = formatarData(usaAte);
-    const uso = data ? `Você usa até ${data}. ` : bloqueada ? '' : 'Seu acesso pode ser bloqueado agora. ';
-    return `Nenhuma cobrança nova será feita. ${uso}O valor já pago não é devolvido.`;
+    const uso = data ? ` Você usa até ${data}.` : bloqueada ? '' : ' Seu acesso pode ser bloqueado agora.';
+    const devolucao = pagoAte && pagoAte.slice(0, 10) >= hojeIso()
+        ? ` Para desistir em até 7 dias da contratação, fale com o <a class="font-semibold underline" href="${SUPORTE_WHATSAPP}" target="_blank" rel="noopener noreferrer">suporte</a>. Depois disso, o valor pago não é devolvido.`
+        : '';
+    return `Nenhuma cobrança nova será feita.${uso}${devolucao}`;
 }
 
 /** A assinatura precisa do suporte: insistir não resolve. Textos exatos da API (`Assinaturas.MsgPendencia` e `MsgJaTemAssinatura`). */
 export function precisaSuporte(texto: string): boolean {
     return texto === 'Encontramos uma pendência na sua assinatura. Fale com o suporte.' || texto === 'Sua conta já tem uma assinatura.';
+}
+
+/** Mensagem da API que manda procurar o suporte: a tela mostra o link ao lado, sem mudar o texto. */
+export function mencionaSuporte(texto: string | null | undefined): boolean {
+    return !!texto && (precisaSuporte(texto) || /suporte/i.test(texto));
 }
 
 /** Texto da API (400, 403 e 429; uma mensagem por linha). Nos demais erros (rede, proxy), a mensagem padrão. */

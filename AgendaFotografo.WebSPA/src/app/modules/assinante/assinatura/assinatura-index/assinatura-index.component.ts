@@ -11,7 +11,9 @@ import { FuseConfirmationService } from '@fuse/services/confirmation';
 import { Title } from '@angular/platform-browser';
 import { ActivatedRoute, Router } from '@angular/router';
 import { NgxMaskDirective, provideNgxMask } from 'ngx-mask';
-import { Observable, Subscription } from 'rxjs';
+import { finalize, Observable, Subscription } from 'rxjs';
+import { PRIVACIDADE_PUBLICADA } from 'app/core/constants/Contato';
+import { LinkSuporteComponent } from 'app/modules/shared/components/link-suporte/link-suporte.component';
 import { AssinarModel } from 'app/models/DTOs/requests/AssinarModel';
 import { AssinarResponse } from 'app/models/DTOs/responses/AssinarResponse';
 import { CobrancaHistoricoItem } from 'app/models/DTOs/responses/CobrancaHistoricoItem';
@@ -23,7 +25,7 @@ import { SituacaoPagamento } from 'app/models/enums/SituacaoPagamento';
 import { StatusAssinatura } from 'app/models/enums/StatusAssinatura';
 import { AssinaturaService } from 'app/services/assinatura.service';
 import { desenharAbaPagamento, prepararLogo } from 'app/utils/aba-pagamento';
-import { avisoPrimeiraCobranca, estadoAssinatura, EstadoAssinatura, linkPagamentoSeguro, mensagemCancelamento, precisaSuporte, ResumoPagamento, resumoPagamento, seloCobranca, textoErroAssinatura } from 'app/utils/assinatura';
+import { avisoPrimeiraCobranca, estadoAssinatura, EstadoAssinatura, linkPagamentoSeguro, mencionaSuporte, mensagemCancelamento, precisaSuporte, ResumoPagamento, resumoPagamento, seloCobranca, textoErroAssinatura } from 'app/utils/assinatura';
 import { formatarData } from 'app/utils/data-evento';
 import { rodandoComoApp } from 'app/layout/common/instalar-app/instalar-app.component';
 import { GenericValidator } from 'app/utils/GenericValidator';
@@ -86,12 +88,15 @@ type Acao = 'cancelar' | 'trocar' | 'fatura';
     imports: [
         CommonModule, ReactiveFormsModule, NgxMaskDirective,
         MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatProgressSpinnerModule, PaginaCabecalhoComponent,
+        LinkSuporteComponent,
     ],
 })
 export class AssinaturaIndexComponent implements OnInit, OnDestroy {
     readonly formatarMoeda = formatarMoeda;
     readonly formatarData = formatarData;
     readonly seloCobranca = seloCobranca;
+    readonly mencionaSuporte = mencionaSuporte;
+    readonly privacidadePublicada = PRIVACIDADE_PUBLICADA;
     // Tudo começa desabilitado (fora da validação): `aplicar` habilita só o que a tela mostra.
     readonly form = this._fb.group({
         ASS_CPF_CNPJ: [{ value: '', disabled: true }, [Validators.required, GenericValidator.isValidCpfOrCnpj()]],
@@ -141,6 +146,13 @@ export class AssinaturaIndexComponent implements OnInit, OnDestroy {
     /** Voltou do Asaas com sucesso (se houver troca aberta, é a troca que está sendo confirmada). */
     private _voltouComSucesso = false;
     private _historico?: Subscription;
+    /** Situação de quando o histórico foi pedido: só pede de novo quando ela muda. */
+    private _historicoDe = '';
+    /** Plano 37: acesso que a tela já conhece, para notar mudança vinda de fora (402, menu, outra tela). */
+    private _acesso = '';
+    private _sincronizandoAcesso = false;
+    private _mudancaDeAcesso?: Subscription;
+    private _recarga?: Subscription;
     private _pausaAte = 0;
     /** A espera da troca passou do prazo: não recomeça sozinha. */
     private _trocaDesistida = false;
@@ -155,6 +167,7 @@ export class AssinaturaIndexComponent implements OnInit, OnDestroy {
     private _vigiaDesde = 0;
     private _falhas = 0;
     private _ultimaConferencia = 0;
+    private _ultimaLeituraAcesso = 0;
 
     constructor(
         private _fb: FormBuilder,
@@ -305,10 +318,13 @@ export class AssinaturaIndexComponent implements OnInit, OnDestroy {
         this.voltouPago = this.retorno === 'sucesso';
         this._voltouComSucesso = this.voltouPago;
         this._esteveBloqueada = this._planoModulo.acessoBloqueado();
+        this._acesso = this.chaveDoAcesso();
+        this._mudancaDeAcesso = this._planoModulo.alterado$.subscribe(() => this.aoMudarAcesso());
         this.carregar();
     }
 
     ngOnDestroy(): void {
+        this._mudancaDeAcesso?.unsubscribe();
         this.cancelarRequisicoes();
         this.pararVigia();
     }
@@ -320,10 +336,24 @@ export class AssinaturaIndexComponent implements OnInit, OnDestroy {
         if (document.hidden) {
             return;
         }
+        const ultima = this._ultimaConferencia;
         this.conferirEmSilencio();
+        if (this._ultimaConferencia === ultima) {
+            this.relerAcesso();
+        }
         if (this.esperando) {
             this.vigiar();
         }
+    }
+
+    // Plano 37: bloqueada e sem nada a conferir no Asaas, o Admin pode ter liberado a conta (prazo novo). Só relê o acesso: se ele
+    // mudou, `aoMudarAcesso` relê a situação.
+    private relerAcesso(): void {
+        if (!this.bloqueado || this.ocupado || this.carregando || Date.now() - this._ultimaLeituraAcesso < CONFERENCIA_MINIMO_MS) {
+            return;
+        }
+        this._ultimaLeituraAcesso = Date.now();
+        this._planoModulo.Carregar().subscribe();
     }
 
     // Voltar pelo botão do navegador pode restaurar a página congelada (bfcache), com o botão ainda em "Aguarde".
@@ -417,6 +447,7 @@ export class AssinaturaIndexComponent implements OnInit, OnDestroy {
         }
 
         this._silenciosa?.unsubscribe();
+        this._recarga?.unsubscribe();
         this.enviando = true;
         this.erro = '';
         this.voltouPago = false;
@@ -548,7 +579,7 @@ export class AssinaturaIndexComponent implements OnInit, OnDestroy {
         const abertoEm = Date.now();
         this._confirmacao.open({
             title: 'Cancelar a assinatura?',
-            message: mensagemCancelamento(this.situacao?.UsaAte, this.bloqueado),
+            message: mensagemCancelamento(this.situacao?.UsaAte, this.bloqueado, this.situacao?.PagoAte),
             icon: { show: true, name: 'heroicons_outline:exclamation-triangle', color: 'warn' },
             actions: {
                 confirm: { show: true, label: 'Cancelar assinatura', color: 'warn' },
@@ -579,12 +610,35 @@ export class AssinaturaIndexComponent implements OnInit, OnDestroy {
     abrirHistorico(): void {
         this.historicoAberto = true;
         this.historico = null;
+        this.pedirHistorico();
+    }
+
+    private pedirHistorico(): void {
         this.erroHistorico = '';
+        this._historicoDe = this.chaveDoHistorico();
         this._historico?.unsubscribe();
         this._historico = this._service.Historico().subscribe({
             next: lista => (this.historico = lista ?? []),
-            error: error => (this.erroHistorico = textoErroAssinatura(error, 'Não foi possível carregar os pagamentos agora. Tente de novo em alguns minutos.')),
+            error: error => {
+                if (error?.status === 429) {
+                    this._pausaAte = Date.now() + PAUSA_LIMITE_MS;
+                }
+                this.erroHistorico = textoErroAssinatura(error, 'Não foi possível carregar os pagamentos agora. Tente de novo em alguns minutos.');
+            },
         });
+    }
+
+    private chaveDoHistorico(): string {
+        const s = this.situacao;
+        return [s?.Status, s?.Pagamento, s?.PagoAte, s?.ProximaCobranca, s?.PrimeiraCobranca, s?.Cancelada].join('|');
+    }
+
+    // Plano 37: histórico aberto acompanha a situação. Uma consulta por mudança (conta no limite de 10 por minuto); a lista
+    // anterior fica na tela até a nova chegar e, se falhar, aparece o "Tentar de novo".
+    private atualizarHistorico(): void {
+        if (this.historicoAberto && this.temHistorico && this.chaveDoHistorico() !== this._historicoDe && Date.now() >= this._pausaAte) {
+            this.pedirHistorico();
+        }
     }
 
     fecharHistorico(): void {
@@ -668,6 +722,7 @@ export class AssinaturaIndexComponent implements OnInit, OnDestroy {
     private iniciarAcao(acao: Acao): void {
         this._silenciosa?.unsubscribe();
         this._consulta?.unsubscribe();
+        this._recarga?.unsubscribe();
         this.acao = acao;
         this.erro = '';
         this.info = '';
@@ -838,12 +893,40 @@ export class AssinaturaIndexComponent implements OnInit, OnDestroy {
     private atualizarAcesso(situacao: SituacaoAssinatura, conferida: boolean): void {
         const mudou = (situacao.AcessoBloqueado === true) !== this._planoModulo.acessoBloqueado();
         if (mudou || (conferida && this._planoModulo.acessoAviso() !== null)) {
-            this._planoModulo.Carregar().subscribe();
+            // A mudança que esta própria carga causar não faz a situação ser lida de novo.
+            this._sincronizandoAcesso = true;
+            this._planoModulo.Carregar().pipe(finalize(() => (this._sincronizandoAcesso = false))).subscribe();
         }
     }
 
-    private aplicar(situacao: SituacaoAssinatura, conferida = false): void {
-        this.atualizarAcesso(situacao, conferida);
+    private chaveDoAcesso(): string {
+        return [this._planoModulo.acessoBloqueado(), this._planoModulo.acessoAviso(), this._planoModulo.acessoAte()].join('|');
+    }
+
+    // Plano 37: o acesso mudou por fora desta tela. Lê só a situação (não conta no limite) e não recarrega o acesso em
+    // resposta: sem isso, duas fontes em desacordo ficariam se chamando.
+    private aoMudarAcesso(): void {
+        const chave = this.chaveDoAcesso();
+        if (chave === this._acesso) {
+            return;
+        }
+        this._acesso = chave;
+        // Com uma ação em andamento, é ela que relê a situação.
+        if (this._sincronizandoAcesso || !this.situacao || this.carregando || this.ocupado) {
+            return;
+        }
+        this._silenciosa?.unsubscribe();
+        this._recarga?.unsubscribe();
+        this._recarga = this._service.Situacao().subscribe({
+            next: situacao => this.aplicar(situacao, false, false),
+            error: () => { },
+        });
+    }
+
+    private aplicar(situacao: SituacaoAssinatura, conferida = false, sincronizarAcesso = true): void {
+        if (sincronizarAcesso) {
+            this.atualizarAcesso(situacao, conferida);
+        }
         const semAssinatura = this.estado === 'nova' || this.estado === 'aguardando';
         this.situacao = situacao;
         this.estado = estadoAssinatura(situacao);
@@ -890,6 +973,7 @@ export class AssinaturaIndexComponent implements OnInit, OnDestroy {
         for (const campo of ['Cep', 'Endereco', 'Numero', 'Complemento', 'Bairro'] as const) {
             this.habilitar(campo, endereco);
         }
+        this.atualizarHistorico();
     }
 
     // Plano 36: a espera da troca dura enquanto `TrocaEmAndamento`; a da fatura, enquanto a assinatura está atrasada.
@@ -927,6 +1011,7 @@ export class AssinaturaIndexComponent implements OnInit, OnDestroy {
         this._envio?.unsubscribe();
         this._silenciosa?.unsubscribe();
         this._historico?.unsubscribe();
+        this._recarga?.unsubscribe();
         this.fecharAba();
     }
 }

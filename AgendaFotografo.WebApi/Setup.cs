@@ -245,11 +245,11 @@ public static class Setup
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 
         // Pagamento pelo Asaas (plano 31): Asaas:ApiKey vazia = desligado. A chave só vai aos endereços oficiais, sem seguir redirecionamento
-        // e oculta nos logs do HttpClient.
+        // e os logs do HttpClient ficam desligados: o endereço traz códigos do Asaas (o AsaasClient já registra as falhas sem eles).
         services.AddSingleton(AsaasSettings.Ler(configuration));
         services.AddHttpClient<AsaasClient>(c => c.Timeout = AsaasClient.TempoLimite)
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false })
-            .RedactLoggedHeaders([AsaasClient.CabecalhoChave]);
+            .RemoveAllLoggers();
         services.AddHostedService<AsaasAvisoInicial>();
         // Cliente no Asaas (plano 32): trava por conta em memória (uma só instância da API)
         services.AddSingleton<AsaasTravas>();

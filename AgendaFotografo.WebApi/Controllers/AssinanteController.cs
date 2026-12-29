@@ -37,6 +37,8 @@ public class AssinanteController(
     AsaasClientes asaasClientes,
     AsaasSettings asaasSettings,
     AcessoContaCache acessoCache,
+    AcessoConta acessoConta,
+    Assinaturas assinaturas,
     ILogger<AssinanteController> logger) : AgendaFotografoController
 {
     private readonly IBaseRepository<Assinante> _repAssinante = repAssinante;
@@ -50,6 +52,8 @@ public class AssinanteController(
     private readonly AsaasClientes _asaasClientes = asaasClientes;
     private readonly AsaasSettings _asaasSettings = asaasSettings;
     private readonly AcessoContaCache _acessoCache = acessoCache;
+    private readonly AcessoConta _acessoConta = acessoConta;
+    private readonly Assinaturas _assinaturas = assinaturas;
     private readonly ILogger<AssinanteController> _logger = logger;
 
     private const int PageSizeMaximo = 100;
@@ -74,10 +78,13 @@ public class AssinanteController(
     // Consultas
     // =====================================================================================================
 
-    /// <summary>Lista paginada. Ativo: "true" (padrão, só ativos), "false" (só bloqueados) ou "todos"; outro valor = 400.</summary>
+    /// <summary>
+    /// Lista paginada. Ativo: "true" (padrão, só ativos), "false" (só bloqueados) ou "todos"; outro valor = 400. Pagamento (plano 37):
+    /// <see cref="FiltroPagamento"/>, opcional, combinado com a busca e a situação; outro valor = 400.
+    /// </summary>
     [HttpGet]
     public async Task<IActionResult> Listar(CancellationToken cancellationToken, int page = 1, int pageSize = 25,
-        string? busca = null, string? ativo = "true")
+        string? busca = null, string? ativo = "true", int? pagamento = null)
     {
         try
         {
@@ -93,6 +100,9 @@ public class AssinanteController(
                 filtroAtivo = valorAtivo;
             else
                 throw new Exception("Filtro de status inválido");
+
+            if (pagamento is { } valor && !Enum.IsDefined((FiltroPagamento)valor))
+                throw new Exception("Filtro de pagamento inválido");
 
             var assinantes = _repAssinante.SelectContext().AsNoTracking();
 
@@ -113,6 +123,9 @@ public class AssinanteController(
                 else
                     assinantes = assinantes.Where(x => x.ASS_NOME.Contains(termo) || x.ASS_EMAIL.Contains(termo));
             }
+
+            if (pagamento is not null)
+                assinantes = await FiltrarPorPagamentoAsync(assinantes, (FiltroPagamento)pagamento.Value, cancellationToken);
 
             // Left join com o usuário de login do assinante (ExigirTrocaSenha e LastLogin)
             var query = from a in assinantes
@@ -143,7 +156,11 @@ public class AssinanteController(
                 .ToListAsync(cancellationToken);
 
             // Assinatura (plano 34): uma consulta só para a página inteira
-            var assinaturas = await LinhasAtuaisAsync(dados.Select(x => x.Id).ToList(), cancellationToken);
+            var ids = dados.Select(x => x.Id).ToList();
+            var assinaturas = await LinhasAtuaisAsync(ids, cancellationToken);
+            // Bloqueio por pagamento e pendência (plano 37): também uma leitura só para a página
+            var acessos = await _acessoConta.AvaliarParaAdminAsync(ids, cancellationToken);
+            var pendencias = await PendenciasAsync(ids, cancellationToken);
 
             // Dias restantes do teste: calculado depois de ler a página, nunca no SQL
             var hoje = DateOnly.FromDateTime(DateTime.Now);
@@ -158,6 +175,8 @@ public class AssinanteController(
                 item.AssinaturaPagamento = AssinaturaExibicao.Pagamento(linha, hoje, pagoAte);
                 item.AssinaturaPagoAte = pagoAte;
                 item.AssinaturaPrimeiraCobranca = linha?.ASN_PRIMEIRA_COBRANCA;
+                (item.AcessoPagamento, item.AcessoMotivo) = BloqueioParaAdmin(acessos.GetValueOrDefault(item.Id));
+                item.AssinaturaPendencia = pendencias.GetValueOrDefault(item.Id);
             }
 
             return Ok(new PaginatedResponse<AssinanteListItem>
@@ -263,6 +282,7 @@ public class AssinanteController(
     }
 
     /// <summary>
+    /// Passar o teste para "Sem prazo" é recusado com assinatura vigente (plano 37). Data nova, de hoje em diante, limpa o último aviso.
     /// Altera nome, CPF/CNPJ, e-mail, telefone e ASS_TESTE_ATE (ignora ASS_ATIVO, ASS_ORIGEM e ASS_TIPO). E-mail e nome acompanham o usuário de
     /// login. Ficha antiga não apaga nem troca o CPF/CNPJ que mudou depois (<c>DocumentoAoAbrir</c>). Depois do commit, atualiza o cliente no Asaas, se houver (plano 32); a falha não muda o 200 e vem em <c>AvisoAsaas</c>.
     /// </summary>
@@ -271,6 +291,18 @@ public class AssinanteController(
     {
         if (model is null) return BadRequest("Dados inválidos.");
 
+        // Antes da transação (chama o Asaas): só quando a data vira "Sem prazo" (plano 37)
+        IDisposable? travada;
+        try
+        {
+            travada = await TravarSeViraSemPrazoAsync(model, cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            return BadRequest(ErrorHelper.Seguro(ex, _logger));
+        }
+
+        using var trava = travada;
         await _unitOfWork.BeginTransactionAsync(cancellationToken);
         try
         {
@@ -354,6 +386,9 @@ public class AssinanteController(
             _logger.LogInformation("Assinante atualizado. AtorId={AtorId} AssinanteId={AssinanteId}",
                 _currentUser.UserIdentity.Id, assinante.Id);
 
+            // A atualização do cliente usa a mesma trava: soltar antes
+            trava?.Dispose();
+
             // Depois do commit (nenhuma transação aberta) e em todo salvar, mesmo sem mudança: salvar de novo é a repetição
             var asaas = await _asaasClientes.AtualizarAsync(assinante.Id);
 
@@ -386,7 +421,10 @@ public class AssinanteController(
     // Bloquear / reativar / redefinir acesso
     // =====================================================================================================
 
-    /// <summary>Bloqueia o assinante (ASS_ATIVO = false). Idempotente. A sessão dos usuários dele cai na hora.</summary>
+    /// <summary>
+    /// Bloqueia o assinante (ASS_ATIVO = false). Idempotente. A sessão dos usuários dele cai na hora. Com assinatura vigente é recusado
+    /// (plano 37).
+    /// </summary>
     [HttpPost]
     public Task<IActionResult> Inativar(Guid id, CancellationToken cancellationToken)
         => AlterarSituacaoAsync(id, false, "Assinante bloqueado", cancellationToken);
@@ -463,6 +501,56 @@ public class AssinanteController(
     }
 
     // =====================================================================================================
+    // Assinatura (plano 37)
+    // =====================================================================================================
+
+    /// <summary>
+    /// Cancela a assinatura da conta pelo mesmo método de "Minha assinatura": só grava Cancelada com a remoção confirmada no Asaas. Vale
+    /// também para conta bloqueada ou Gratuito. Depois, fecha o Checkout que ainda poderia ser pago; sem prova do fechamento, devolve erro.
+    /// Não dá erro se não houver o que cancelar.
+    /// </summary>
+    [HttpPost]
+    public Task<IActionResult> CancelarAssinatura(Guid id, CancellationToken cancellationToken)
+        => AgirNaAssinaturaAsync(id, CancelarEFecharCheckoutAsync, "Assinatura cancelada pelo Admin", cancellationToken);
+
+    /// <summary>Confere a conta no Asaas agora, pelo mesmo método de "Minha assinatura".</summary>
+    [HttpPost]
+    public Task<IActionResult> ConferirAssinatura(Guid id, CancellationToken cancellationToken)
+        => AgirNaAssinaturaAsync(id, _assinaturas.ConferirAsync, "Assinatura conferida pelo Admin", cancellationToken);
+
+    private async Task CancelarEFecharCheckoutAsync(Guid id, CancellationToken cancellationToken)
+    {
+        await _assinaturas.CancelarAsync(id, cancellationToken);
+        // Só um Checkout aberto não é assinatura: sem fechar, ele ainda poderia ser pago (a trava é solta em seguida)
+        using var trava = await _assinaturas.TravarSemAssinaturaAsync(id, cancellationToken);
+    }
+
+    private async Task<IActionResult> AgirNaAssinaturaAsync(Guid id, Func<Guid, CancellationToken, Task> acao, string logMensagem,
+        CancellationToken cancellationToken)
+    {
+        Response.Headers.CacheControl = "no-store";
+        try
+        {
+            var assinante = await _repAssinante.SelectContext().AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+            if (assinante is null) return NotFound(MsgNaoEncontrado);
+
+            await acao(id, cancellationToken);
+            _logger.LogInformation("{Mensagem}. AtorId={AtorId} AssinanteId={AssinanteId}",
+                logMensagem, _currentUser.UserIdentity.Id, id);
+
+            var usuario = await _db.Users.AsNoTracking().Where(x => x.AssinanteId == id).OrderBy(x => x.CreatedAt)
+                .FirstOrDefaultAsync(cancellationToken);
+            return Ok(await ComAssinaturaAsync(
+                ParaModel(assinante, usuario, await ObterNomePlanoAsync(assinante.ASS_PLANO_ID, cancellationToken)), cancellationToken));
+        }
+        catch (Exception ex)
+        {
+            var mensagem = ErrorHelper.Seguro(ex, _logger);
+            return BadRequest(Assinaturas.TextoParaAdmin(mensagem));
+        }
+    }
+
+    // =====================================================================================================
     // Plano da conta (plano 24)
     // =====================================================================================================
 
@@ -471,13 +559,26 @@ public class AssinanteController(
     /// ser o atual). Plano Gratuito (<c>PlanosPadrao.GratuitoId</c>, plano 26) = ASS_TIPO 2, role Fotografo e sem teste (exige CPF/CNPJ válido
     /// já gravado). Outro plano = ASS_TIPO 1 e role Assinante; ao sair do Gratuito, cria os tipos de evento padrão se a conta não tiver nenhum.
     /// Depois do commit, invalida a sessão de cada usuário da conta (com troca de role a sessão cai por 401; só troca de plano vale na
-    /// requisição seguinte).
+    /// requisição seguinte). Mudar de plano com assinatura vigente é recusado (plano 37).
     /// </summary>
     [HttpPut]
     public async Task<IActionResult> AlterarPlano([FromBody] AssinantePlanoModel model, CancellationToken cancellationToken)
     {
         if (model is null) return BadRequest("Dados inválidos.");
 
+        // Antes da transação (chama o Asaas): só se o plano muda (plano 37)
+        IDisposable? travada;
+        try
+        {
+            travada = await TravarSeMudaDePlanoAsync(model, cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            return BadRequest(ErrorHelper.Seguro(ex, _logger));
+        }
+
+        // Solta depois do commit (ou do rollback)
+        using var trava = travada;
         await _unitOfWork.BeginTransactionAsync(cancellationToken);
         try
         {
@@ -510,10 +611,7 @@ public class AssinanteController(
 
             if (gratuito)
             {
-                // O documento é o vínculo do Gratuito com as equipes (planos 20 e 23): tem de estar gravado e válido
-                var erroDocumento = ValidationHelper.ValidateModel(
-                    new AssinanteModel { ASS_CPF_CNPJ = assinante.ASS_CPF_CNPJ }, new AssinanteFotografoValidator());
-                if (erroDocumento is not null) throw new Exception(MsgGratuitoSemDocumento);
+                ConferirDocumentoDoGratuito(assinante.ASS_CPF_CNPJ);
 
                 assinante.ASS_TIPO = TipoAssinante.Fotografo;
                 assinante.ASS_PLANO_ID = plano.Id; // invariante do plano 26: ASS_TIPO = 2 se e somente se ASS_PLANO_ID = GratuitoId
@@ -572,6 +670,19 @@ public class AssinanteController(
 
     private async Task<IActionResult> AlterarSituacaoAsync(Guid id, bool ativo, string logMensagem, CancellationToken cancellationToken)
     {
+        // Antes da transação (chama o Asaas): só para bloquear quem está ativo (plano 37)
+        IDisposable? travada = null;
+        try
+        {
+            if (!ativo && await _db.Assinantes.AsNoTracking().AnyAsync(a => a.Id == id && a.ASS_ATIVO, cancellationToken))
+                travada = await _assinaturas.TravarSemAssinaturaAsync(id, cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            return BadRequest(ErrorHelper.Seguro(ex, _logger));
+        }
+
+        using var trava = travada;
         await _unitOfWork.BeginTransactionAsync(cancellationToken);
         try
         {
@@ -610,6 +721,45 @@ public class AssinanteController(
         }
     }
 
+    /// <summary>
+    /// Trava da conta quando a troca de plano muda mesmo o plano; nulo nos demais casos. O que já daria erro é recusado antes, para não fechar
+    /// um Checkout à toa (o resto é conferido de novo dentro da transação).
+    /// </summary>
+    private async Task<IDisposable?> TravarSeMudaDePlanoAsync(AssinantePlanoModel model, CancellationToken cancellationToken)
+    {
+        if (model.ASS_PLANO_ID is not { } novo || novo == Guid.Empty) return null;
+        var atual = await _db.Assinantes.AsNoTracking().Where(a => a.Id == model.Id)
+            .Select(a => new { a.ASS_PLANO_ID, a.ASS_CPF_CNPJ })
+            .FirstOrDefaultAsync(cancellationToken);
+        if (atual is null || atual.ASS_PLANO_ID == novo) return null;
+
+        await ObterPlanoParaAtribuirAsync(novo, atual.ASS_PLANO_ID, cancellationToken);
+        if (novo == PlanosPadrao.GratuitoId) ConferirDocumentoDoGratuito(atual.ASS_CPF_CNPJ);
+
+        return await _assinaturas.TravarSemAssinaturaAsync(model.Id, cancellationToken);
+    }
+
+    /// <summary>Trava da conta quando a ficha tira a data do teste ("Sem prazo"); nulo nos demais casos.</summary>
+    private async Task<IDisposable?> TravarSeViraSemPrazoAsync(AssinanteModel model, CancellationToken cancellationToken)
+    {
+        if (model.ASS_TESTE_ATE is not null || model.Id is not { } id || id == Guid.Empty) return null;
+
+        // Ficha inválida é recusada adiante, sem mexer no Asaas
+        Normalizar(model);
+        if (ValidationHelper.ValidateModel(model, new AssinanteValidator()) is not null) return null;
+
+        var viraSemPrazo = await _db.Assinantes.AsNoTracking().AnyAsync(
+            a => a.Id == id && a.ASS_TIPO != TipoAssinante.Fotografo && a.ASS_TESTE_ATE != null, cancellationToken);
+        return viraSemPrazo ? await _assinaturas.TravarSemAssinaturaAsync(id, cancellationToken) : null;
+    }
+
+    /// <summary>O documento é o vínculo do Gratuito com as equipes (planos 20 e 23): tem de estar gravado e válido.</summary>
+    private static void ConferirDocumentoDoGratuito(string? documento)
+    {
+        var erro = ValidationHelper.ValidateModel(new AssinanteModel { ASS_CPF_CNPJ = documento }, new AssinanteFotografoValidator());
+        if (erro is not null) throw new Exception(MsgGratuitoSemDocumento);
+    }
+
     /// <summary>Respostas com senha nunca podem ser guardadas em cache.</summary>
     private void MarcarSemCache()
     {
@@ -633,6 +783,8 @@ public class AssinanteController(
         a.ASS_CPF_CNPJ = m.ASS_CPF_CNPJ;
         a.ASS_EMAIL = m.ASS_EMAIL;
         a.ASS_TELEFONE = m.ASS_TELEFONE;
+        // Prazo novo (de hoje em diante) gera aviso novo, mesmo com menos de 15 dias (plano 37)
+        if (a.ASS_TESTE_ATE != m.ASS_TESTE_ATE && m.ASS_TESTE_ATE >= DateOnly.FromDateTime(DateTime.Now)) a.ASS_ULTIMO_AVISO = null;
         a.ASS_TESTE_ATE = m.ASS_TESTE_ATE; // data passada é permitida (encerra o teste); ASS_ORIGEM do body é sempre ignorado
         if (m.ASS_TESTE_ATE is not null) a.ASS_TESTE_USADO = true; // nunca volta a falso (plano 35)
     }
@@ -662,8 +814,71 @@ public class AssinanteController(
         model.AssinaturaPagamento = AssinaturaExibicao.Pagamento(linha, DateOnly.FromDateTime(DateTime.Now), pagoAte);
         model.AssinaturaPagoAte = pagoAte;
         model.AssinaturaPrimeiraCobranca = linha?.ASN_PRIMEIRA_COBRANCA;
+
+        var acessos = await _acessoConta.AvaliarParaAdminAsync([id], cancellationToken);
+        (model.AcessoPagamento, model.AcessoMotivo) = BloqueioParaAdmin(acessos.GetValueOrDefault(id));
+        model.AssinaturaPendencia = (await PendenciasAsync([id], cancellationToken)).GetValueOrDefault(id);
+        var ambiente = _acessoConta.AmbienteDoAdmin;
+        model.AssinaturaConferidaEm = await _db.Assinaturas.AsNoTracking()
+            .Where(l => l.ASN_ASSINANTE_ID == id && l.ASN_AMBIENTE == ambiente)
+            .MaxAsync(l => l.ASN_CONFERIDA_EM, cancellationToken);
         return model;
     }
+
+    /// <summary>
+    /// Filtro "Pagamento" (plano 37). "Em atraso" segue o que a lista mostra (vazio com o pagamento desligado). "Bloqueadas" usa a regra do
+    /// <see cref="AcessoConta"/>, avaliada em memória só para as contas que a busca e a situação deixaram. Os demais saem direto do banco.
+    /// </summary>
+    private async Task<IQueryable<Assinante>> FiltrarPorPagamentoAsync(IQueryable<Assinante> assinantes, FiltroPagamento filtro,
+        CancellationToken cancellationToken)
+    {
+        switch (filtro)
+        {
+            case FiltroPagamento.EmAtraso:
+            {
+                if (_asaasSettings.Ambiente is not { } emUso) return assinantes.Where(a => false);
+                var ambiente = (int)emUso;
+                return assinantes.Where(a => _db.Assinaturas.Any(l => l.ASN_ASSINANTE_ID == a.Id && l.ASN_AMBIENTE == ambiente
+                    && l.ASN_STATUS == StatusAssinatura.Atrasada));
+            }
+            case FiltroPagamento.Bloqueadas:
+            {
+                // Gratuito nunca é bloqueado: fica de fora já na consulta
+                var candidatas = await assinantes.Where(a => a.ASS_TIPO != TipoAssinante.Fotografo).Select(a => a.Id)
+                    .ToListAsync(cancellationToken);
+                var bloqueadas = (await _acessoConta.AvaliarParaAdminAsync(candidatas, cancellationToken))
+                    .Where(x => x.Value.Bloqueado).Select(x => x.Key).ToList();
+                return assinantes.Where(a => bloqueadas.Contains(a.Id));
+            }
+            case FiltroPagamento.SemPrazo:
+                return assinantes.Where(a => a.ASS_TIPO != TipoAssinante.Fotografo && a.ASS_TESTE_ATE == null);
+            case FiltroPagamento.ComPendencia:
+            {
+                var ambiente = _acessoConta.AmbienteDoAdmin;
+                return assinantes.Where(a => _db.Assinaturas.Any(l => l.ASN_ASSINANTE_ID == a.Id && l.ASN_AMBIENTE == ambiente
+                    && l.ASN_PENDENCIA != null));
+            }
+            default:
+                throw new Exception("Filtro de pagamento inválido");
+        }
+    }
+
+    /// <summary>Pendência de cada conta (plano 37), numa consulta só; quem não vier não tem.</summary>
+    private async Task<Dictionary<Guid, PendenciaAssinatura?>> PendenciasAsync(List<Guid> ids, CancellationToken cancellationToken)
+    {
+        if (ids.Count == 0) return [];
+        var ambiente = _acessoConta.AmbienteDoAdmin;
+        var linhas = await _db.Assinaturas.AsNoTracking()
+            .Where(l => ids.Contains(l.ASN_ASSINANTE_ID) && l.ASN_AMBIENTE == ambiente && l.ASN_PENDENCIA != null)
+            .OrderByDescending(l => l.CreatedAt)
+            .Select(l => new { l.ASN_ASSINANTE_ID, l.ASN_PENDENCIA })
+            .ToListAsync(cancellationToken);
+        return linhas.GroupBy(l => l.ASN_ASSINANTE_ID).ToDictionary(g => g.Key, g => g.First().ASN_PENDENCIA);
+    }
+
+    private (AcessoPagamento?, MotivoBloqueio?) BloqueioParaAdmin(Acesso? acesso)
+        => acesso is not { Bloqueado: true } ? (null, null)
+            : (_acessoConta.RegraAtiva ? AcessoPagamento.Bloqueado : AcessoPagamento.SeraBloqueado, acesso.Motivo);
 
     private static AssinanteModel ParaModel(Assinante a, Usuario? u, string? planoNome) => new()
     {

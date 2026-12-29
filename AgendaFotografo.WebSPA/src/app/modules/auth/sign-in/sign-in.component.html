@@ -198,6 +198,10 @@
                     </div>
                 </div>
 
+                <p *ngIf="privacidadePublicada" class="qc-suave mt-3 text-center text-sm">
+                    Veja como tratamos seus dados na <a class="inline-block py-1 font-semibold text-[#9a3412] underline" href="/privacidade" target="_blank" rel="noopener">política de privacidade</a>.
+                </p>
+
                 <button type="submit" class="qc-btn qc-btn-primario qc-btn-bloco mt-5" [disabled]="ocupado || !cadastroPronto">
                     <span *ngIf="!ocupado">Criar conta</span>
                     <mat-progress-spinner *ngIf="ocupado" [diameter]="24" [mode]="'indeterminate'"></mat-progress-spinner>
@@ -286,6 +290,10 @@
             </div>
             <p *ngIf="planoGratuito" id="gg-cpf-dica" class="qc-suave mt-1 text-sm">{{ dicaCpfFotografo }}</p>
         </div>
+
+        <p *ngIf="privacidadePublicada" class="qc-suave mt-3 text-center text-sm">
+            Veja como tratamos seus dados na <a class="inline-block py-1 font-semibold text-[#9a3412] underline" href="/privacidade" target="_blank" rel="noopener">política de privacidade</a>.
+        </p>
 
         <button type="submit" class="qc-btn qc-btn-primario qc-btn-bloco mt-5" [disabled]="ocupado || !cadastroPronto">
             <span *ngIf="!ocupado">Criar conta</span>

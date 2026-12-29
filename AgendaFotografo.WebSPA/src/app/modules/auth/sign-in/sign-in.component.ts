@@ -10,9 +10,10 @@ import { fuseAnimations } from '@fuse/animations';
 import { FuseAlertType } from '@fuse/components/alert';
 import { NgxMaskDirective, provideNgxMask } from 'ngx-mask';
 import { Subject, takeUntil } from 'rxjs';
+import { PRIVACIDADE_PUBLICADA } from 'app/core/constants/Contato';
 import { AuthService, ResultadoAcesso } from 'app/core/auth/auth.service';
 import { GoogleIdentityService } from 'app/core/auth/google-identity.service';
-import { CHAVE_PLANO_ALTERADO } from 'app/core/auth/plano-alterado';
+import { CHAVE_PLANO_ALTERADO, CHAVE_PLANO_BLOQUEADO } from 'app/core/auth/plano-alterado';
 import { QcAuthShellComponent } from 'app/shared/auth-shell/qc-auth-shell.component';
 import { VitrinePlano } from 'app/models/DTOs/responses/VitrinePlano';
 import { PlanoService } from 'app/services/plano.service';
@@ -338,6 +339,7 @@ export class AuthSignInComponent implements OnInit, OnDestroy {
     }
 
     /** Plano 23: coordenador e fotógrafo usam o mesmo documento (CPF ou CNPJ), com o mesmo rótulo e a mesma máscara. */
+    readonly privacidadePublicada = PRIVACIDADE_PUBLICADA;
     readonly rotuloDocumento = 'CPF/CNPJ';
     readonly mascaraDocumento = '000.000.000-00||00.000.000/0000-00';
 
@@ -644,8 +646,13 @@ export class AuthSignInComponent implements OnInit, OnDestroy {
     private lerAvisoPlano(): string {
         try {
             const nome = (sessionStorage.getItem(CHAVE_PLANO_ALTERADO) ?? '').trim();
+            const bloqueado = sessionStorage.getItem(CHAVE_PLANO_BLOQUEADO) === '1';
             sessionStorage.removeItem(CHAVE_PLANO_ALTERADO);
-            return nome ? `Plano alterado para ${nome}. Entre de novo para usar o novo plano.` : '';
+            sessionStorage.removeItem(CHAVE_PLANO_BLOQUEADO);
+            if (!nome) {
+                return '';
+            }
+            return `Plano alterado para ${nome}. ${bloqueado ? 'Entre de novo e assine em Minha assinatura.' : 'Entre de novo para usar o novo plano.'}`;
         } catch {
             return '';
         }

@@ -153,6 +153,12 @@ Cada etapa é construída, revisada e testada antes da seguinte. Até a etapa 7 
 - Docs: [Remover assinatura](https://docs.asaas.com/reference/remover-assinatura.md), [FAQ de assinaturas](https://docs.asaas.com/docs/faq-assinaturas.md)
 
 ### Etapa 7: Admin e produção (plano 37)
+
+> **Ajustes do plano 37 (27/12/2026)**, que valem sobre o texto abaixo e sobre a "Regra de acesso": a etapa foi dividida em **plano 37** (Admin,
+> pendências, política de privacidade e preparação, sem ligar nada) e **plano 38** (virada para produção; roteiro em `docs/deploy.md`). Conta
+> **"Sem prazo" não pode ter assinatura**: o Admin cancela antes de marcar, e a conta não vê "Assinar". Trocar plano, passar ao Gratuito,
+> bloquear e marcar "Sem prazo" são recusados com assinatura vigente, e o Checkout aberto é fechado antes. Excluir conta não existe no sistema.
+> Devolução para quem pedir em até 7 dias da contratação, com estorno no painel do Asaas. Suporte pelo WhatsApp (27) 99670-9710.
 - Admin: situação e "pago até" na lista e na ficha, filtro de atrasados e avisos com erro.
 - Trocar o plano pelo Admin, ou passar para o Gratuito, com assinatura ativa: exige cancelar a assinatura antes. Excluir a conta também.
 - Virada: conta do Asaas aprovada, chave e webhook de produção, preços dos planos, política de privacidade citando o Asaas e uma compra real de teste.

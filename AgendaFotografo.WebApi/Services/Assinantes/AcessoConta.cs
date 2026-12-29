@@ -15,12 +15,16 @@ public sealed record AssinaturaAcesso(int Ambiente, StatusAssinatura Status, Dat
 public sealed record DadosAcesso(TipoAssinante Tipo, bool TemPlano, decimal PlanoValor, RecorrenciaPlano Recorrencia, DateOnly? TesteAte,
     IReadOnlyList<AssinaturaAcesso> Assinaturas);
 
+/// <summary>Um plano em que a conta poderia entrar, com a data de teste que ela teria lá (plano 37).</summary>
+public sealed record PlanoParaEntrar(Guid Id, decimal Valor, RecorrenciaPlano Recorrencia, DateOnly? TesteAte);
+
 /// <summary>
 /// Resultado da decisão. <c>Ate</c> é o último dia do prazo (nulo quando bloqueada ou sem prazo). Enquanto falta a prova para bloquear,
 /// ele pode ser uma data passada. <c>Referencia</c> identifica a ocasião do aviso ou do bloqueio para os e-mails: é o vencimento (ou o fim do
-/// teste), que não anda enquanto o atraso é o mesmo; nula sem aviso nem bloqueio.
+/// teste), que não anda enquanto o atraso é o mesmo; nula sem aviso nem bloqueio. <c>Motivo</c> (plano 37) só vem com a conta bloqueada.
 /// </summary>
-public sealed record Acesso(bool Bloqueado, AcessoAviso? Aviso = null, DateOnly? Ate = null, DateOnly? Referencia = null)
+public sealed record Acesso(bool Bloqueado, AcessoAviso? Aviso = null, DateOnly? Ate = null, DateOnly? Referencia = null,
+    MotivoBloqueio? Motivo = null)
 {
     public static readonly Acesso Liberado = new(false);
 }
@@ -54,7 +58,7 @@ public class AcessoConta(EfDbContext db, AsaasSettings settings, AcessoContaCach
         try
         {
             var dados = await cache.ObterAsync(assinanteId,
-                async () => (await LerAsync([assinanteId], cancellationToken)).GetValueOrDefault(assinanteId));
+                async () => (await LerAsync([assinanteId], AmbienteEmUso, cancellationToken)).GetValueOrDefault(assinanteId));
             return dados is null ? Acesso.Liberado : Decidir(dados);
         }
         catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
@@ -79,7 +83,8 @@ public class AcessoConta(EfDbContext db, AsaasSettings settings, AcessoContaCach
         if (!RegraAtiva || assinanteIds.Count == 0) return new Dictionary<Guid, Acesso>();
         try
         {
-            return (await LerAsync([.. assinanteIds.Distinct()], cancellationToken)).ToDictionary(x => x.Key, x => Decidir(x.Value));
+            return (await LerAsync([.. assinanteIds.Distinct()], AmbienteEmUso, cancellationToken))
+                .ToDictionary(x => x.Key, x => Decidir(x.Value));
         }
         catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
         {
@@ -88,11 +93,50 @@ public class AcessoConta(EfDbContext db, AsaasSettings settings, AcessoContaCach
         }
     }
 
+    /// <summary>Ambiente das leituras do Admin (plano 37): o em uso ou, sem chave, o de produção.</summary>
+    public int AmbienteDoAdmin => (int)(settings.Ambiente ?? AmbienteAsaas.Producao);
+
+    /// <summary>
+    /// <b>Só para as telas do Admin</b> (plano 37): avalia como se o bloqueio estivesse ligado, com ou sem chave, direto do banco e sem
+    /// cache. Nunca usar para barrar, avisar ou esconder algo de uma conta: para isso são <see cref="ObterAsync"/> e
+    /// <see cref="ObterVariasAsync"/>. Falha de leitura sobe para quem chamou (a lista não pode sair com total errado).
+    /// </summary>
+    public async Task<IReadOnlyDictionary<Guid, Acesso>> AvaliarParaAdminAsync(IReadOnlyCollection<Guid> assinanteIds,
+        CancellationToken cancellationToken)
+    {
+        if (assinanteIds.Count == 0) return new Dictionary<Guid, Acesso>();
+        var ambiente = AmbienteDoAdmin;
+        var hoje = Hoje;
+        return (await LerAsync([.. assinanteIds.Distinct()], ambiente, cancellationToken))
+            .ToDictionary(x => x.Key, x => Avaliar(x.Value, bloqueioLigado: true, ambiente, hoje));
+    }
+
+    /// <summary>
+    /// Em quais planos a conta entraria bloqueada (plano 37, lista do upgrade do Gratuito), pela mesma <see cref="Avaliar"/> e com as
+    /// assinaturas que ela já tem (mês pago conta). Vazio com o bloqueio desligado.
+    /// </summary>
+    public async Task<HashSet<Guid>> PlanosQueEntrariamBloqueadosAsync(Guid assinanteId, IReadOnlyList<PlanoParaEntrar> planos,
+        CancellationToken cancellationToken)
+    {
+        if (!RegraAtiva) return [];
+        var ambiente = AmbienteEmUso;
+        var hoje = Hoje;
+        var dados = (await LerAsync([assinanteId], ambiente, cancellationToken)).GetValueOrDefault(assinanteId);
+        if (dados is null) return [];
+
+        return [.. planos.Where(p => Avaliar(dados with
+            {
+                Tipo = TipoAssinante.Coordenador, TemPlano = true, PlanoValor = p.Valor, Recorrencia = p.Recorrencia, TesteAte = p.TesteAte
+            }, settings.BloqueioLigado, ambiente, hoje).Bloqueado)
+            .Select(p => p.Id)];
+    }
+
+    private int AmbienteEmUso => (int)settings.Ambiente!.Value;
+
     private Acesso Decidir(DadosAcesso dados) => Avaliar(dados, settings.BloqueioLigado, (int?)settings.Ambiente, Hoje);
 
-    private async Task<Dictionary<Guid, DadosAcesso>> LerAsync(List<Guid> ids, CancellationToken cancellationToken)
+    private async Task<Dictionary<Guid, DadosAcesso>> LerAsync(List<Guid> ids, int ambiente, CancellationToken cancellationToken)
     {
-        var ambiente = (int)settings.Ambiente!.Value;
         var contas = await db.Assinantes.AsNoTracking().Where(a => ids.Contains(a.Id))
             .Select(a => new
             {
@@ -173,7 +217,7 @@ public class AcessoConta(EfDbContext db, AsaasSettings settings, AcessoContaCach
             var vencimentos = linhas.Where(l => l.Status != StatusAssinatura.Aguardando)
                 .Select(l => (DateOnly?)(l.PagoAte ?? l.PrimeiraCobranca))
                 .Append(dados.TesteAte);
-            return new Acesso(true, Referencia: vencimentos.Max());
+            return new Acesso(true, Referencia: vencimentos.Max(), Motivo: MotivoDoBloqueio(dados.TesteAte, linhas, vigentes));
         }
 
         AcessoAviso? aviso = null;
@@ -198,5 +242,24 @@ public class AcessoConta(EfDbContext db, AsaasSettings settings, AcessoContaCach
         }
 
         return new Acesso(false, aviso, ate, referencia);
+    }
+
+    /// <summary>
+    /// Só explica um bloqueio já decidido (plano 37). Com assinatura vigente, o motivo é o pagamento. Sem ela, vale o que terminou por
+    /// último: a assinatura cancelada (mês pago ou primeira cobrança depois do fim do teste) ou o teste (inclusive um prazo novo dado depois
+    /// do cancelamento).
+    /// </summary>
+    private static MotivoBloqueio MotivoDoBloqueio(DateOnly? testeAte, List<AssinaturaAcesso> linhas, List<AssinaturaAcesso> vigentes)
+    {
+        if (vigentes.Count > 0)
+            return vigentes.Any(l => l.PagoAte is null && l.Estornada)
+                ? MotivoBloqueio.PagamentoDesfeito
+                : MotivoBloqueio.PagamentoEmAtraso;
+
+        var cancelada = linhas.Where(l => l.Status == StatusAssinatura.Cancelada)
+            .OrderByDescending(l => l.PagoAte ?? l.PrimeiraCobranca)
+            .FirstOrDefault();
+        if (cancelada is null || testeAte > (cancelada.PagoAte ?? cancelada.PrimeiraCobranca)) return MotivoBloqueio.TesteVencido;
+        return cancelada.PagoAte is null && cancelada.Estornada ? MotivoBloqueio.PagamentoDesfeito : MotivoBloqueio.AssinaturaCancelada;
     }
 }

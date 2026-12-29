@@ -4,7 +4,7 @@ O pagamento da assinatura da conta {{Email}} ainda não foi confirmado. Seu aces
 
 Abrir Minha assinatura: {{UrlSistema}}/assinante/assinatura
 
-Já pagou? Então não precisa fazer nada: a confirmação pode levar um tempo. Se ainda não pagou, abra Minha assinatura para pagar a fatura.
+Já pagou? Então não precisa fazer nada: a confirmação pode levar um tempo. Se ainda não pagou, abra Minha assinatura e veja como regularizar. Dúvidas? Fale com o suporte pelo WhatsApp {{SuporteTelefone}}: {{SuporteLink}}
 
 --
 quemclica

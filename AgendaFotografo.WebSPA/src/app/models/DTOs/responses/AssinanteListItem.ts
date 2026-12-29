@@ -1,4 +1,7 @@
 /* eslint-disable @typescript-eslint/naming-convention */
+import { AcessoPagamento } from 'app/models/enums/AcessoPagamento';
+import { MotivoBloqueio } from 'app/models/enums/MotivoBloqueio';
+import { PendenciaAssinatura } from 'app/models/enums/PendenciaAssinatura';
 import { SituacaoPagamento } from 'app/models/enums/SituacaoPagamento';
 import { StatusAssinatura } from 'app/models/enums/StatusAssinatura';
 
@@ -28,4 +31,10 @@ export class AssinanteListItem {
     AssinaturaPagoAte?: string | null;
     /** "AAAA-MM-DD" ou null. */
     AssinaturaPrimeiraCobranca?: string | null;
+    /** Plano 37, só saída: null = a conta não seria bloqueada por pagamento. */
+    AcessoPagamento?: AcessoPagamento | null;
+    /** Só vem junto com o AcessoPagamento. */
+    AcessoMotivo?: MotivoBloqueio | null;
+    /** Plano 37, só saída. */
+    AssinaturaPendencia?: PendenciaAssinatura | null;
 }

@@ -12,7 +12,7 @@
                     <h2 class="font-semibold">Seu acesso está bloqueado</h2>
                     <p>Seus dados estão guardados.</p>
                     <p *ngIf="individual">Os eventos de outras equipes continuam disponíveis no menu.</p>
-                    <p *ngIf="orientaSuporte">Se você já pagou e o acesso não voltar, fale com o suporte.</p>
+                    <p *ngIf="orientaSuporte">Se você já pagou e o acesso não voltar, fale com o suporte: <app-link-suporte></app-link-suporte></p>
                 </div>
             </div>
 
@@ -30,7 +30,10 @@
             <div *ngIf="!carregando && erroCarga" class="flex flex-col items-start gap-4">
                 <div class="flex items-start gap-3" role="alert">
                     <mat-icon class="shrink-0 text-hint" svgIcon="heroicons_outline:exclamation-triangle"></mat-icon>
-                    <p class="min-w-0 whitespace-pre-line break-words font-medium">{{ erroCarga }}</p>
+                    <div class="min-w-0">
+                        <p class="whitespace-pre-line break-words font-medium">{{ erroCarga }}</p>
+                        <p *ngIf="mencionaSuporte(erroCarga)">Suporte: <app-link-suporte></app-link-suporte></p>
+                    </div>
                 </div>
                 <button mat-stroked-button type="button" class="min-h-[44px] w-full sm:w-auto" (click)="carregar()">Tentar de novo</button>
             </div>
@@ -45,7 +48,10 @@
                     </div>
                 </div>
 
-                <p *ngIf="estado === 'indisponivel'" class="break-words font-medium" role="status">{{ situacao.Mensagem }}</p>
+                <div *ngIf="estado === 'indisponivel'" role="status">
+                    <p class="break-words font-medium">{{ situacao.Mensagem }}</p>
+                    <p *ngIf="mencionaSuporte(situacao.Mensagem)">Suporte: <app-link-suporte></app-link-suporte></p>
+                </div>
 
                 <!-- Já tem assinatura -->
                 <div *ngIf="pagamento && !voltando" class="flex flex-col gap-4">
@@ -53,6 +59,7 @@
                         <mat-icon class="shrink-0" [ngClass]="pagamento.cor" [svgIcon]="pagamento.icone"></mat-icon>
                         <div class="min-w-0">
                             <h2 class="text-lg font-semibold">{{ pagamento.titulo }}</h2>
+                            <p *ngIf="pagamento.suporte" class="text-secondary">Fale com o suporte: <app-link-suporte></app-link-suporte></p>
                             <p *ngFor="let texto of pagamento.textos" class="text-secondary">{{ texto }}</p>
                         </div>
                     </div>
@@ -107,7 +114,7 @@
                         </mat-form-field>
                         <p id="assinatura-documento-texto" class="text-sm text-secondary">
                             Este documento também liga sua conta às equipes: você verá os eventos em que um coordenador escalou este CPF ou CNPJ.
-                            Depois de salvo, só o suporte pode alterar.
+                            Depois de salvo, só o suporte pode alterar: <app-link-suporte></app-link-suporte>
                         </p>
                     </div>
 
@@ -159,6 +166,9 @@
                     <p *ngIf="voltando ? voltaSoConfirmaCartao : soConfirmaCartao" class="text-sm text-secondary">
                         Hoje nada é cobrado. A página do Asaas fala em "Pagar", mas só confirma o seu cartão.
                     </p>
+                    <p *ngIf="privacidadePublicada" class="text-sm text-secondary">
+                        Veja como tratamos seus dados na <a class="inline-block py-1 font-semibold underline" href="/privacidade" target="_blank" rel="noopener">política de privacidade</a>.
+                    </p>
                     <div class="flex flex-col gap-2">
                         <button mat-flat-button color="primary" type="submit" class="min-h-[44px] w-full" [disabled]="enviando">
                             {{ enviando ? 'Abrindo o pagamento' : 'Ir para o pagamento' }}
@@ -178,6 +188,10 @@
                         </p>
                         <ng-container *ngTemplateOutlet="plano"></ng-container>
                         <p *ngIf="aviso && !pendencia">{{ aviso }}</p>
+                        <!-- Sem dado faltando, "Assinar" já abre o pagamento -->
+                        <p *ngIf="privacidadePublicada && !faltamDados && !pendencia" class="text-sm text-secondary">
+                            Veja como tratamos seus dados na <a class="inline-block py-1 font-semibold underline" href="/privacidade" target="_blank" rel="noopener">política de privacidade</a>.
+                        </p>
                         <button *ngIf="!pendencia" mat-flat-button color="primary" type="button" class="min-h-[44px] w-full" [disabled]="ocupado" (click)="continuar()">
                             {{ enviando ? 'Abrindo o pagamento' : 'Assinar' }}
                         </button>
@@ -250,12 +264,18 @@
             </ng-template>
 
             <div role="status">
-                <p *ngIf="info" class="mt-4 rounded-lg bg-green-100 p-3 font-medium text-green-900">{{ info }}</p>
+                <div *ngIf="info" class="mt-4 rounded-lg bg-green-100 p-3 font-medium text-green-900">
+                    <p>{{ info }}</p>
+                    <p *ngIf="mencionaSuporte(info)">Suporte: <app-link-suporte></app-link-suporte></p>
+                </div>
             </div>
 
             <!-- Região sempre presente, para o leitor de tela anunciar o erro -->
             <div role="alert">
-                <p *ngIf="erro && erro !== situacao?.Mensagem" class="mt-4 whitespace-pre-line break-words rounded-lg bg-red-100 p-3 font-medium text-red-900">{{ erroExibido }}</p>
+                <div *ngIf="erro && erro !== situacao?.Mensagem" class="mt-4 rounded-lg bg-red-100 p-3 font-medium text-red-900">
+                    <p class="whitespace-pre-line break-words">{{ erroExibido }}</p>
+                    <p *ngIf="mencionaSuporte(erro)">Suporte: <app-link-suporte></app-link-suporte></p>
+                </div>
             </div>
         </section>
     </div>

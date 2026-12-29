@@ -10,7 +10,7 @@ namespace AgendaFotografo.CrossCutting.Services.Asaas;
 
 /// <summary>
 /// Chamadas à API do Asaas (plano 31). Registrado com <c>AddHttpClient</c> no <c>Setup.cs</c>: tempo limite de 60 s, sem redirecionamento
-/// automático e com <see cref="CabecalhoChave"/> oculto nos logs. Nenhuma repetição automática. Todo erro vira <see cref="AsaasException"/>
+/// automático e sem os logs do HttpClient (o endereço traz códigos do Asaas). Nenhuma repetição automática. Todo erro vira <see cref="AsaasException"/>
 /// num ponto único. Log só com o código HTTP e o tipo do erro: nunca a chave, os cabeçalhos ou o corpo da resposta.
 /// </summary>
 public class AsaasClient(HttpClient http, AsaasSettings settings, ILogger<AsaasClient> logger)

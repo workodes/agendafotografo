@@ -11,4 +11,13 @@ public class AsaasStatusResponse
 
     /// <summary>Texto pronto para a tela.</summary>
     public string Mensagem { get; set; } = string.Empty;
+
+    /// <summary>Token dos avisos configurado e pagamento válido (plano 37).</summary>
+    public bool AvisosLigados { get; set; }
+
+    /// <summary>Bloqueio por falta de pagamento valendo (configuração ligada e pagamento válido).</summary>
+    public bool BloqueioLigado { get; set; }
+
+    /// <summary>Quando chegou o último aviso do Asaas; nulo = nenhum.</summary>
+    public DateTime? UltimoAvisoEm { get; set; }
 }

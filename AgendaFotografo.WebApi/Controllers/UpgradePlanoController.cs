@@ -33,6 +33,7 @@ public class UpgradePlanoController(
     AssinantePlanoTroca planoTroca,
     SessaoUsuarioCache sessaoCache,
     AcessoContaCache acessoCache,
+    AcessoConta acessoConta,
     IConfiguration configuration,
     ILogger<UpgradePlanoController> logger) : AgendaFotografoController
 {
@@ -44,6 +45,7 @@ public class UpgradePlanoController(
     private readonly AssinantePlanoTroca _planoTroca = planoTroca;
     private readonly SessaoUsuarioCache _sessaoCache = sessaoCache;
     private readonly AcessoContaCache _acessoCache = acessoCache;
+    private readonly AcessoConta _acessoConta = acessoConta;
     private readonly IConfiguration _configuration = configuration;
     private readonly ILogger<UpgradePlanoController> _logger = logger;
 
@@ -63,7 +65,8 @@ public class UpgradePlanoController(
 
     /// <summary>
     /// Planos do modal de upgrade: ativos, na landing, Individuais e que não sejam o Gratuito (mesma lista e cache da vitrine). Só para exibir:
-    /// o <c>Trocar</c> reconfere tudo no banco. Quem já usou o teste grátis recebe <c>DiasGratis</c> nulo (plano 35). Sem log por chamada.
+    /// o <c>Trocar</c> reconfere tudo no banco. Quem já usou o teste grátis recebe <c>DiasGratis</c> nulo (plano 35).
+    /// <c>BloqueadoAtePagar</c> (plano 37): a conta entraria bloqueada naquele plano. Sem log por chamada.
     /// </summary>
     [HttpGet]
     public async Task<IActionResult> Planos(CancellationToken cancellationToken)
@@ -75,8 +78,16 @@ public class UpgradePlanoController(
                 .AnyAsync(a => a.Id == conta.AssinanteId && a.ASS_TESTE_USADO, cancellationToken);
 
             var planos = await _vitrineConsulta.ListarIndividuaisAsync(cancellationToken);
+
+            var hoje = DateOnly.FromDateTime(DateTime.Now);
+            var dias = TesteGratisRegra.ObterDiasGratis(_configuration);
+            var bloqueados = await _acessoConta.PlanosQueEntrariamBloqueadosAsync(conta.AssinanteId,
+                [.. planos.Select(p => new PlanoParaEntrar(p.Id, p.PLA_VALOR, p.PLA_RECORRENCIA,
+                    TesteGratisRegra.TesteAoPassarDoGratuito(testeUsado, p.Id, p.PLA_VALOR, hoje, dias)))],
+                cancellationToken);
+
             // Cópias: os itens são os guardados no cache da vitrine pública
-            return Ok(testeUsado ? [.. planos.Select(p => p.SemTeste())] : planos);
+            return Ok(planos.Select(p => p.ParaUpgrade(testeUsado, bloqueados.Contains(p.Id))).ToList());
         }
         catch (AssinanteSemVinculoException)
         {
@@ -146,20 +157,14 @@ public class UpgradePlanoController(
             await _planoTroca.PassarParaPlanoComContaAsync(assinante, usuarios, plano, cancellationToken);
 
             int? diasGratis = null;
-            var hoje = DateOnly.FromDateTime(DateTime.Now);
-            if (assinante.ASS_TESTE_USADO)
+            var dias = TesteGratisRegra.ObterDiasGratis(_configuration);
+            var comTeste = !assinante.ASS_TESTE_USADO && TesteGratisRegra.PlanoTemTeste(plano.Id, plano.PLA_VALOR);
+            assinante.ASS_TESTE_ATE = TesteGratisRegra.TesteAoPassarDoGratuito(assinante.ASS_TESTE_USADO, plano.Id, plano.PLA_VALOR,
+                DateOnly.FromDateTime(DateTime.Now), dias);
+            if (comTeste)
             {
-                assinante.ASS_TESTE_ATE = hoje.AddDays(-1);
-            }
-            else if (TesteGratisRegra.PlanoTemTeste(plano.Id, plano.PLA_VALOR))
-            {
-                diasGratis = TesteGratisRegra.ObterDiasGratis(_configuration);
-                assinante.ASS_TESTE_ATE = TesteGratisRegra.CalcularTesteAte(hoje, diasGratis.Value);
+                diasGratis = dias;
                 assinante.ASS_TESTE_USADO = true;
-            }
-            else
-            {
-                assinante.ASS_TESTE_ATE = null;
             }
 
             await _unitOfWork.SaveChangesAsync(cancellationToken);

@@ -18,4 +18,6 @@ export class VitrinePlano {
     DiasGratis: number | null;
     /** Linhas do cartão, já na ordem. */
     Itens: string[];
+    /** Só em `UpgradePlano/Planos` (plano 37): a conta entraria bloqueada neste plano até pagar. Ausente = false. */
+    BloqueadoAtePagar?: boolean;
 }

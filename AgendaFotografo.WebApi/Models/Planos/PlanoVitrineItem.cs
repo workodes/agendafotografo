@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using AgendaFotografo.Domain.Enums;
 
 namespace AgendaFotografo.WebApi.Models.Planos;
@@ -35,11 +36,19 @@ public class PlanoVitrineItem
     /// </summary>
     public IReadOnlyList<string> Itens { get; set; } = [];
 
-    /// <summary>Cópia sem os dias grátis, para quem já usou o teste (plano 35); o item original é o do cache e não muda.</summary>
-    public PlanoVitrineItem SemTeste()
+    /// <summary>Só na lista do upgrade do Gratuito (plano 37): a conta entraria bloqueada neste plano. Nulo (fora do JSON) na vitrine.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? BloqueadoAtePagar { get; set; }
+
+    /// <summary>
+    /// Cópia para a lista do upgrade: sem os dias grátis para quem já usou o teste (plano 35) e com o <see cref="BloqueadoAtePagar"/>
+    /// (plano 37). O item original é o do cache e não muda.
+    /// </summary>
+    public PlanoVitrineItem ParaUpgrade(bool testeUsado, bool bloqueadoAtePagar)
     {
         var copia = (PlanoVitrineItem)MemberwiseClone();
-        copia.DiasGratis = null;
+        if (testeUsado) copia.DiasGratis = null;
+        copia.BloqueadoAtePagar = bloqueadoAtePagar;
         return copia;
     }
 }

@@ -19,6 +19,10 @@ public partial class EmailModelos
     public const string UrlSistemaPadrao = "https://quemclica.com.br";
     public const int ValidadeMinutos = 15;
 
+    /// <summary>Contato do suporte nos e-mails (plano 37): ponto único na API (o SPA tem o dele).</summary>
+    public const string SuporteTelefone = "(27) 99670-9710";
+    public const string SuporteLink = "https://wa.me/5527996709710";
+
     private readonly Dictionary<TipoEmailConta, (string Html, string Texto)> _modelos;
     private readonly string _urlSistema;
 
@@ -82,7 +86,9 @@ public partial class EmailModelos
         {
             ["UrlSistema"] = _urlSistema,
             ["UrlImagens"] = _urlSistema + "/assets/images/email",
-            ["ValidadeMinutos"] = ValidadeMinutos.ToString()
+            ["ValidadeMinutos"] = ValidadeMinutos.ToString(),
+            ["SuporteTelefone"] = SuporteTelefone,
+            ["SuporteLink"] = SuporteLink
         };
 
         var (html, texto) = _modelos[tipo];

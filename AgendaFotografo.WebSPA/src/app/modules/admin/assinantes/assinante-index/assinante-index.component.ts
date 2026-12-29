@@ -17,10 +17,14 @@ import { ActivatedRoute, NavigationEnd, Router, RouterModule } from '@angular/ro
 import { Subject, Subscription, debounceTime, distinctUntilChanged, filter, takeUntil } from 'rxjs';
 import { AssinanteListItem } from 'app/models/DTOs/responses/AssinanteListItem';
 import { PaginatedResponse } from 'app/models/PaginatedResponse';
+import { AsaasStatus } from 'app/models/DTOs/responses/AsaasStatus';
+import { FiltroPagamento } from 'app/models/enums/FiltroPagamento';
+import { AsaasService } from 'app/services/asaas.service';
 import { AssinanteService } from 'app/services/assinante.service';
 import { ORIGEM_ASSINANTE_ROTULO } from 'app/models/enums/OrigemAssinante';
 import { TipoAssinante } from 'app/models/enums/TipoAssinante';
-import { seloAssinatura } from 'app/utils/assinatura';
+import { SeloAssinatura, seloAssinatura } from 'app/utils/assinatura';
+import { selosPagamento } from 'app/utils/assinatura-admin';
 import { testeEmAlerta, textoTeste } from 'app/utils/teste-gratis';
 import { configPaginator } from 'app/utils/config-paginator';
 import { formatCpfCnpj } from 'app/utils/format-cpf-cnpj';
@@ -60,6 +64,9 @@ export class AssinanteIndexComponent implements OnInit, AfterViewInit, OnDestroy
     readonly textoTeste = textoTeste;
     readonly testeEmAlerta = testeEmAlerta;
     readonly seloAssinatura = seloAssinatura;
+    readonly selosPagamento = selosPagamento;
+    readonly trackSelo = (_: number, selo: SeloAssinatura): string => selo.texto;
+    readonly filtroPagamento = FiltroPagamento;
     page = 0;
     pageSize = 25;
     totalCount = 0;
@@ -68,6 +75,10 @@ export class AssinanteIndexComponent implements OnInit, AfterViewInit, OnDestroy
     busca = new FormControl('');
     // A lista abre filtrada em "Ativos".
     situacao = new FormControl<'true' | 'false' | 'todos'>('true');
+    /** Plano 37: null = todos. */
+    pagamento = new FormControl<FiltroPagamento | null>(null);
+    /** Só para os textos do filtro; sem ela (falha na consulta), a lista funciona igual. */
+    private _asaas?: AsaasStatus;
 
     formatCpfCnpj = formatCpfCnpj;
     formatTelefone = formatTelefone;
@@ -82,6 +93,7 @@ export class AssinanteIndexComponent implements OnInit, AfterViewInit, OnDestroy
         private _snackBar: MatSnackBar,
         private _cdr: ChangeDetectorRef,
         private _title: Title,
+        private _asaasService: AsaasService,
     ) { }
 
     ngOnInit(): void {
@@ -101,6 +113,20 @@ export class AssinanteIndexComponent implements OnInit, AfterViewInit, OnDestroy
         this.situacao.valueChanges.pipe(takeUntil(this._destroy$)).subscribe(() => {
             this.page = 0;
             this.carregar();
+        });
+
+        this.pagamento.valueChanges.pipe(takeUntil(this._destroy$)).subscribe(() => {
+            this.page = 0;
+            this.carregar();
+        });
+
+        // Pode levar até 10 s (consulta o Asaas): não trava a lista.
+        this._asaasService.Status().pipe(takeUntil(this._destroy$)).subscribe({
+            next: status => {
+                this._asaas = status;
+                this._cdr.markForCheck();
+            },
+            error: () => { },
         });
 
         // Ficha salva / ação executada: recarrega a listagem
@@ -128,7 +154,8 @@ export class AssinanteIndexComponent implements OnInit, AfterViewInit, OnDestroy
         this._cdr.markForCheck();
         this._requisicao?.unsubscribe();
         this._requisicao = this._service
-            .GetAllPaginated(this.page + 1, this.pageSize, (this.busca.value ?? '').trim(), this.situacao.value ?? 'true')
+            .GetAllPaginated(this.page + 1, this.pageSize, (this.busca.value ?? '').trim(), this.situacao.value ?? 'true',
+                this.pagamento.value ?? undefined)
             .subscribe({
                 next: resp => {
                     this.aplicar(resp);
@@ -141,6 +168,21 @@ export class AssinanteIndexComponent implements OnInit, AfterViewInit, OnDestroy
                     this._cdr.markForCheck();
                 },
             });
+    }
+
+    get rotuloBloqueadas(): string {
+        if (!this._asaas) {
+            return 'Bloqueio por pagamento';
+        }
+        return this._asaas.BloqueioLigado ? 'Bloqueadas por pagamento' : 'Serão bloqueadas ao ligar';
+    }
+
+    /** Sem a chave (ou com configuração inválida) a API não calcula o atraso e o filtro vem sempre vazio. */
+    get textoVazio(): string {
+        if (this.pagamento.value === FiltroPagamento.EmAtraso && this._asaas && !this._asaas.Ambiente) {
+            return 'O pagamento está desligado: sem a configuração do Asaas, não dá para saber quem está em atraso.';
+        }
+        return 'Nenhum assinante encontrado.';
     }
 
     onPage(event: PageEvent): void {

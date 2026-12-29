@@ -22,6 +22,12 @@ public class AsaasTravas
 
     private sealed class Liberador(SemaphoreSlim trava) : IDisposable
     {
-        public void Dispose() => trava.Release();
+        private int _liberada;
+
+        // Pode ser chamado mais de uma vez (quem solta antes do fim do using, plano 37)
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _liberada, 1) == 0) trava.Release();
+        }
     }
 }

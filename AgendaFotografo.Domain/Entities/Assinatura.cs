@@ -61,4 +61,10 @@ public class Assinatura : BaseEntity
 
     /// <summary>Quando a conferência diária deve olhar esta conta de novo (plano 34).</summary>
     public DateTime? ASN_PROXIMA_CONFERENCIA { get; set; }
+
+    /// <summary>
+    /// Pendência vista na última consulta ao Asaas (plano 37), igual em todas as linhas da conta no ambiente. Conferência com sucesso limpa;
+    /// falha de rede não altera.
+    /// </summary>
+    public PendenciaAssinatura? ASN_PENDENCIA { get; set; }
 }

@@ -4,7 +4,7 @@ A conta {{Email}} está sem teste grátis e sem pagamento confirmado, por isso o
 
 Abrir Minha assinatura: {{UrlSistema}}/assinante/assinatura
 
-Como voltar? Em Minha assinatura você vê a situação da conta. Se o pagamento está em atraso, pague a fatura por lá; se você não tem assinatura, é só assinar.
+Como voltar? Abra Minha assinatura e veja como regularizar. Dúvidas? Fale com o suporte pelo WhatsApp {{SuporteTelefone}}: {{SuporteLink}}
 
 --
 quemclica

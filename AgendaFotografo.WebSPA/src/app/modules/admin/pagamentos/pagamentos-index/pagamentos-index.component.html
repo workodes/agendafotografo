@@ -1,5 +1,5 @@
 <div class="absolute inset-0 flex flex-col min-w-0 overflow-hidden">
-    <app-pagina-cabecalho titulo="Pagamentos" subtitulo="Conexão do sistema com o Asaas. Nada é cobrado por aqui."></app-pagina-cabecalho>
+    <app-pagina-cabecalho titulo="Pagamentos" subtitulo="Conexão com o Asaas, avisos e bloqueio. Nada é cobrado por aqui."></app-pagina-cabecalho>
 
     <div class="flex flex-col flex-auto min-h-0 overflow-auto py-4 px-4 sm:px-6 md:px-8">
         <section class="w-full max-w-xl shrink-0 rounded-2xl border bg-card p-4 sm:p-6 shadow" aria-labelledby="asaas-titulo"
@@ -22,6 +22,20 @@
                         <span class="ml-1 font-medium">{{ ambienteRotulo[status.Ambiente] }}</span>
                     </div>
                     <p class="break-words">{{ status.Mensagem }}</p>
+                    <dl class="flex w-full flex-col gap-1 border-t pt-3 text-sm">
+                        <div class="flex flex-wrap gap-x-1">
+                            <dt class="text-secondary">Avisos do Asaas:</dt>
+                            <dd class="font-medium">{{ status.AvisosLigados ? 'ligados' : 'desligados' }}</dd>
+                        </div>
+                        <div class="flex flex-wrap gap-x-1">
+                            <dt class="text-secondary">Bloqueio por falta de pagamento:</dt>
+                            <dd class="font-medium">{{ status.BloqueioLigado ? 'ligado' : 'desligado' }}</dd>
+                        </div>
+                        <div class="flex flex-wrap gap-x-1">
+                            <dt class="text-secondary">Último aviso recebido:</dt>
+                            <dd class="font-medium">{{ status.UltimoAvisoEm ? (status.UltimoAvisoEm | date: 'dd/MM/yyyy HH:mm') : 'nenhum' }}</dd>
+                        </div>
+                    </dl>
                 </div>
 
                 <div *ngIf="textoErro" class="flex items-start gap-3">
@@ -30,9 +44,40 @@
                 </div>
             </div>
 
-            <button mat-stroked-button type="button" class="mt-4 min-h-[44px] w-full sm:w-auto" [disabled]="loading" (click)="verificar()">
+            <button mat-stroked-button type="button" class="mt-4 min-h-[44px] w-full sm:w-auto" [disabled]="loading || carregandoAvisos" (click)="atualizar()">
                 Testar de novo
             </button>
+        </section>
+
+        <section class="mt-4 w-full max-w-xl shrink-0 rounded-2xl border bg-card p-4 sm:p-6 shadow" aria-labelledby="avisos-titulo"
+            [attr.aria-busy]="carregandoAvisos">
+            <h2 id="avisos-titulo" class="text-lg font-semibold">Avisos com erro</h2>
+            <p class="text-sm text-secondary">Os avisos do Asaas dos últimos 30 dias que deram erro ou ainda aguardam. Um aviso pode continuar aqui depois de resolvido.</p>
+
+            <div class="mt-3" aria-live="polite">
+                <div *ngIf="carregandoAvisos" class="flex items-center gap-3">
+                    <mat-spinner diameter="24" aria-hidden="true"></mat-spinner>
+                    <span>Carregando os avisos</span>
+                </div>
+
+                <div *ngIf="erroAvisos" class="flex flex-col items-start gap-1">
+                    <p class="break-words font-medium">{{ erroAvisos }}</p>
+                    <button mat-button color="primary" type="button" (click)="carregarAvisos()">Tentar de novo</button>
+                </div>
+
+                <p *ngIf="avisos && !avisos.length" class="text-secondary">Nenhum aviso com erro.</p>
+
+                <ul *ngIf="avisos?.length" class="flex flex-col divide-y">
+                    <li *ngFor="let a of avisos" class="flex flex-col items-start gap-0.5 py-3 text-sm">
+                        <span class="text-secondary">{{ a.RecebidoEm ? (a.RecebidoEm | date: 'dd/MM/yyyy HH:mm') : 'Sem data' }}</span>
+                        <a *ngIf="a.AssinanteId; else semConta" class="max-w-full break-words font-semibold text-primary hover:underline"
+                            [routerLink]="['/admin/assinantes', a.AssinanteId]">{{ a.AssinanteNome || 'Abrir a conta' }}</a>
+                        <ng-template #semConta><span class="font-semibold">Conta não identificada</span></ng-template>
+                        <span class="break-words">{{ avisoRotulo[a.Situacao] }}</span>
+                        <span *ngIf="a.ProximaTentativa" class="text-secondary">Nova tentativa em {{ a.ProximaTentativa | date: 'dd/MM/yyyy HH:mm' }}</span>
+                    </li>
+                </ul>
+            </div>
         </section>
     </div>
 </div>

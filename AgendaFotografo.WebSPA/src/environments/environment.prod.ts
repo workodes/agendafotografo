@@ -34,6 +34,8 @@ export const environment = {
         ativar: `${baseUrl}/Assinante/Ativar`,
         redefinirAcesso: `${baseUrl}/Assinante/RedefinirAcesso`,
         alterarPlano: `${baseUrl}/Assinante/AlterarPlano`,
+        cancelarAssinatura: `${baseUrl}/Assinante/CancelarAssinatura`,
+        conferirAssinatura: `${baseUrl}/Assinante/ConferirAssinatura`,
     },
 
     // Planos e módulos liberados (plano 24; só o Admin).
@@ -195,6 +197,7 @@ export const environment = {
     // Conexão com o Asaas (plano 31; só o Admin).
     Asaas: {
         status: `${baseUrl}/Asaas/Status`,
+        avisos: `${baseUrl}/Asaas/Avisos`,
     },
     // Assinatura da própria conta (planos 32 e 33; só o Assinante).
     Assinatura: {

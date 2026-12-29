@@ -1,3 +1,4 @@
+using AgendaFotografo.CrossCutting.Services.Asaas;
 using AgendaFotografo.Domain.Constants;
 using AgendaFotografo.Domain.Entities;
 using AgendaFotografo.Domain.Enums;
@@ -6,6 +7,7 @@ using AgendaFotografo.Infra.Data.Context;
 using AgendaFotografo.WebApi.Helpers;
 using AgendaFotografo.WebApi.Models;
 using AgendaFotografo.WebApi.Models.Planos;
+using AgendaFotografo.WebApi.Services.Asaas;
 using AgendaFotografo.WebApi.Services.Assinantes;
 using AgendaFotografo.WebApi.Services.CurrentUser;
 using AgendaFotografo.WebApi.Services.Planos;
@@ -37,6 +39,7 @@ public class PlanoController(
     VitrineCache vitrineCache,
     VitrineConsulta vitrineConsulta,
     ICurrentUser currentUser,
+    AsaasSettings asaasSettings,
     ILogger<PlanoController> logger) : AgendaFotografoController
 {
     private readonly IBaseRepository<Plano> _repPlano = repPlano;
@@ -47,6 +50,7 @@ public class PlanoController(
     private readonly VitrineCache _vitrineCache = vitrineCache;
     private readonly VitrineConsulta _vitrineConsulta = vitrineConsulta;
     private readonly ICurrentUser _currentUser = currentUser;
+    private readonly AsaasSettings _asaasSettings = asaasSettings;
     private readonly ILogger<PlanoController> _logger = logger;
 
     private const int PageSizePadrao = 25;
@@ -62,6 +66,8 @@ public class PlanoController(
     private const string MsgAutocadastroVitrine = "O plano do autocadastro sempre aparece na vitrine.";
     private const string MsgGratuitoExcluir = "Este é o plano Gratuito e não pode ser excluído.";
     private const string MsgGratuitoInativar = "Este é o plano Gratuito e não pode ser inativado.";
+    private const string MsgValorComAssinaturas =
+        "Este plano tem assinaturas ativas. O valor precisa ser mensal e de pelo menos R$ 5,00.";
     private const string MsgGratuitoValor = "O plano Gratuito não tem valor.";
     private const string MsgGratuitoTipo = "O plano Gratuito é sempre do tipo Individual.";
     private const string MsgAutocadastroTipo = "O plano do autocadastro é sempre do tipo Organizador.";
@@ -307,6 +313,7 @@ public class PlanoController(
                 throw new Exception(MsgAutocadastroVitrine);
 
             await GarantirNomeUnicoAsync(model.PLA_NOME, plano.Id, cancellationToken);
+            await GarantirValorCobravelAsync(plano, model, cancellationToken);
 
             Aplicar(plano, model);
 
@@ -349,6 +356,27 @@ public class PlanoController(
             await _unitOfWork.RollbackAsync(cancellationToken);
             return BadRequest(ErrorHelper.Seguro(ex, _logger));
         }
+    }
+
+    /// <summary>
+    /// Plano 37: com assinatura vigente ou Checkout ainda aberto (do plano ou de conta que está nele), o plano não pode deixar de ser assinável (grátis, anual ou
+    /// menor que R$ 5,00): a conta ficaria liberada sem cobrança e continuaria pagando. Só banco; com o pagamento desligado, produção.
+    /// </summary>
+    private async Task GarantirValorCobravelAsync(Plano atual, PlanoModel novo, CancellationToken cancellationToken)
+    {
+        if (Assinaturas.MotivoDoPlano(novo.PLA_VALOR, novo.PLA_RECORRENCIA) is null
+            || Assinaturas.MotivoDoPlano(atual.PLA_VALOR, atual.PLA_RECORRENCIA) is not null)
+            return;
+
+        var ambiente = (int)(_asaasSettings.Ambiente ?? AmbienteAsaas.Producao);
+        // Mesma regra do "em aberto" das assinaturas: quem pagar o Checkout ficaria num plano sem cobrança
+        var vencidoHaPouco = DateTime.Now - Assinaturas.MargemParaDarPorFechado;
+        var temAssinatura = await _db.Assinaturas.AsNoTracking().AnyAsync(l => l.ASN_AMBIENTE == ambiente
+            && (Assinatura.StatusVigentes.Contains(l.ASN_STATUS)
+                || (l.ASN_STATUS == StatusAssinatura.Aguardando && l.ASN_CHECKOUT_LINK != null && l.ASN_CHECKOUT_VALIDADE >= vencidoHaPouco))
+            && (l.ASN_PLANO_ID == atual.Id || _db.Assinantes.Any(a => a.Id == l.ASN_ASSINANTE_ID && a.ASS_PLANO_ID == atual.Id)),
+            cancellationToken);
+        if (temAssinatura) throw new Exception(MsgValorComAssinaturas);
     }
 
     // =====================================================================================================

@@ -33,6 +33,13 @@ public static class TesteGratis
         return pagoAte > data ? pagoAte : data;
     }
 
+    /// <summary>
+    /// A data de teste de quem passa do Gratuito para um plano (planos 27 e 35): quem já usou recebe ontem (nunca nulo, que seria "Sem
+    /// prazo"); plano com teste dá os dias; plano sem teste fica "Sem prazo". Usado pela troca e pelo aviso de "entra bloqueado" (plano 37).
+    /// </summary>
+    public static DateOnly? TesteAoPassarDoGratuito(bool usado, Guid planoId, decimal valor, DateOnly hoje, int dias)
+        => usado ? hoje.AddDays(-1) : PlanoTemTeste(planoId, valor) ? CalcularTesteAte(hoje, dias) : null;
+
     /// <summary>Último dia do teste: hoje + (dias - 1).</summary>
     public static DateOnly CalcularTesteAte(DateOnly hoje, int dias) => hoje.AddDays(dias - 1);
 

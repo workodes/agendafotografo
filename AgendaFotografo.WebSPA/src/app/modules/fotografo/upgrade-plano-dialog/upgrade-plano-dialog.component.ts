@@ -5,7 +5,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { Router } from '@angular/router';
 import { AuthService } from 'app/core/auth/auth.service';
-import { CHAVE_PLANO_ALTERADO } from 'app/core/auth/plano-alterado';
+import { CHAVE_PLANO_ALTERADO, CHAVE_PLANO_BLOQUEADO } from 'app/core/auth/plano-alterado';
 import { UpgradePlanoService } from 'app/core/services/upgrade-plano.service';
 import { VitrinePlano } from 'app/models/DTOs/responses/VitrinePlano';
 import { rotuloDoModulo, textoVendaModulo } from 'app/models/enums/ModuloPlano';
@@ -131,6 +131,11 @@ export class UpgradePlanoDialogComponent {
                 // Só o nome do plano; lido e apagado pela tela de login.
                 try {
                     sessionStorage.setItem(CHAVE_PLANO_ALTERADO, this.planoNovo());
+                    if (plano.BloqueadoAtePagar) {
+                        sessionStorage.setItem(CHAVE_PLANO_BLOQUEADO, '1');
+                    } else {
+                        sessionStorage.removeItem(CHAVE_PLANO_BLOQUEADO);
+                    }
                 } catch {
                     /* sem sessionStorage: o login abre sem o aviso */
                 }

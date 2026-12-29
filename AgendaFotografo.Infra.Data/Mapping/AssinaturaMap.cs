@@ -25,6 +25,7 @@ public class AssinaturaMap : BaseMap<Assinatura>
         builder.Property(x => x.ASN_ESTORNADA).IsRequired();
         builder.Property(x => x.ASN_CONFERIDA_EM).HasColumnType("datetime");
         builder.Property(x => x.ASN_PROXIMA_CONFERENCIA).HasColumnType("datetime");
+        builder.Property(x => x.ASN_PENDENCIA).HasConversion<int>();
 
         builder.HasOne(x => x.Assinante)
             .WithMany()

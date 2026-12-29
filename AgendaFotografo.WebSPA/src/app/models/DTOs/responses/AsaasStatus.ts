@@ -9,4 +9,10 @@ export interface AsaasStatus {
     Ambiente: AmbienteAsaas | null;
     /** Texto pronto para a tela. */
     Mensagem: string;
+    /** Plano 37. */
+    AvisosLigados: boolean;
+    /** Plano 37: o que vale de fato (sem o pagamento configurado vem false). */
+    BloqueioLigado: boolean;
+    /** Plano 37: quando chegou o último aviso; null = nenhum. */
+    UltimoAvisoEm: string | null;
 }

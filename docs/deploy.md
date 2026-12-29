@@ -52,8 +52,8 @@ Definidas em *Environment* do serviço Compose no Dokploy (ou num `.env` local).
 | `AGENDA_IA_LIMITE_DIARIO` | Não | `100` | `IA__LimiteDiario` | mensagens por assinante por dia |
 | `AGENDA_ASAAS_APIKEY` | Não | vazio (pagamento desligado) | `Asaas__ApiKey` | segredo do Asaas: só no Environment do Dokploy, entre aspas simples (ver "Pagamentos (Asaas)") |
 | `AGENDA_ASAAS_URLBASE` | Não | `https://api-sandbox.asaas.com/v3` | `Asaas__UrlBase` | produção: `https://api.asaas.com/v3` (só com a chave de produção) |
-| `AGENDA_ASAAS_WEBHOOK_TOKEN` | Não | vazio (avisos desligados) | `Asaas__WebhookToken` | segredo dos avisos do Asaas; vazio até a etapa 7 (ver "Pagamentos (Asaas)") |
-| `AGENDA_ASAAS_BLOQUEIO` | Não | `false` | `Asaas__BloqueioLigado` | bloqueio por falta de pagamento e e-mails de acesso. **Não ligar antes dos planos 36 e 37** (ver "Pagamentos (Asaas)") |
+| `AGENDA_ASAAS_WEBHOOK_TOKEN` | Não | vazio (avisos desligados) | `Asaas__WebhookToken` | segredo dos avisos do Asaas; vazio até o plano 38 (ver "Pagamentos (Asaas)") |
+| `AGENDA_ASAAS_BLOQUEIO` | Não | `false` | `Asaas__BloqueioLigado` | bloqueio por falta de pagamento e e-mails de acesso. **Ligar só pelo roteiro do plano 38** (ver "Pagamentos (Asaas)") |
 | `AGENDA_MAIL_REMETENTE` | Não | vazio (e-mail desligado) | `MailSettings__Mail` | endereço do remetente, do domínio verificado no provedor |
 | `AGENDA_MAIL_USUARIO` | Não | vazio (usa o remetente) | `MailSettings__Usuario` | login do SMTP, quando for diferente do remetente (ver "E-mails da conta") |
 | `AGENDA_MAIL_SENHA` | Não | vazio (e-mail desligado) | `MailSettings__Password` | segredo do SMTP: só no Environment do Dokploy |
@@ -85,7 +85,7 @@ Endpoint anônimo `POST /api/AsaasWebhook/Receber`, protegido pelo cabeçalho `a
 - **Token** (`Asaas:WebhookToken`): criar com `openssl rand -hex 32`. Precisa de 32 a 255 caracteres, sem espaços, e ser diferente da chave. No
   computador: `dotnet user-secrets set "Asaas:WebhookToken" '<token>' --project AgendaFotografo.WebApi`. Nunca no `appsettings.json`, no compose,
   nas docs ou no git. Vazio ou inválido (ou pagamento desligado) = o endpoint responde 404; o motivo, sem o valor, sai no log da subida.
-- **No servidor, `AGENDA_ASAAS_WEBHOOK_TOKEN` fica vazio até a etapa 7**, e nenhum webhook de produção é cadastrado antes disso.
+- **No servidor, `AGENDA_ASAAS_WEBHOOK_TOKEN` fica vazio até o plano 38**, e nenhum webhook de produção é cadastrado antes disso.
 - **Cadastro**, à mão no painel do Asaas (o e-mail é obrigatório e recebe o aviso de fila pausada): URL do sistema + `/api/AsaasWebhook/Receber`
   (em produção `https://quemclica.com.br/api/AsaasWebhook/Receber`, **sem `www`**: o `www` redireciona e o Asaas não segue redirecionamento),
   o mesmo token, envio **sequencial** e os eventos do desenho (`docs/superpowers/specs/2026-12-22-pagamento-asaas-design.md`), mais
@@ -102,19 +102,19 @@ Endpoint anônimo `POST /api/AsaasWebhook/Receber`, protegido pelo cabeçalho `a
 `https://quemclica.com.br`). Precisa ser `https` e não pode ser `localhost`: o Asaas recusa, e a API nem abre o pagamento (o motivo vai ao log).
 No computador, deixar vazio e abrir à mão `http://localhost:4200/assinante/assinatura?retorno=sucesso`.
 
-**Bloqueio por falta de pagamento** (plano 35, `AGENDA_ASAAS_BLOQUEIO`): **deixar `false` em produção até os planos 36 e 37 estarem no ar.** Quem
-tem assinatura atrasada só paga pela tela depois do plano 36 (back-end e tela), e as contas atuais com teste vencido precisam antes de aviso e prazo novo. Ao
+**Bloqueio por falta de pagamento** (plano 35, `AGENDA_ASAAS_BLOQUEIO`): **deixar `false` em produção até o último passo da "Virada para produção"
+(abaixo).** As contas atuais com teste vencido precisam antes de aviso e prazo novo. Ao
 ligar, toda conta já vencida é bloqueada e recebe uma vez o e-mail de bloqueio (com o e-mail configurado). Só `true` liga, e só com a chave do
 Asaas válida; o estado aparece no log de subida.
 
-**Privacidade** (levar para a política do plano 37): para assinar, o telefone e o endereço digitados são repassados ao Asaas. O sistema não
+**Privacidade** (está na política, em `/privacidade`): para assinar, o telefone e o endereço digitados são repassados ao Asaas. O sistema não
 grava o endereço nem o telefone digitado.
 
-> **No servidor, deixar `AGENDA_ASAAS_APIKEY` vazia até a etapa 7 (produção), inclusive antes do deploy dos planos 32 e 33.** A chave do Sandbox só foi
+> **No servidor, deixar `AGENDA_ASAAS_APIKEY` vazia até o plano 38 (produção), inclusive antes do deploy dos planos 32 e 33.** A chave do Sandbox só foi
 > necessária no servidor para conferir se o `$` chega inteiro ao container (passos abaixo). Com ela preenchida, o "Assinar" de um cliente real
 > mandaria os dados dele para o ambiente de testes. Na virada para produção não é preciso SQL: o código gravado no Sandbox deixa de valer sozinho.
 
-**No servidor** (só para a conferência do `$` e, na etapa 7, para a chave de produção):
+**No servidor** (só para a conferência do `$` e, no plano 38, para a chave de produção):
 1. No *Environment* do Dokploy, preencher `AGENDA_ASAAS_APIKEY` com o valor entre **aspas simples** (`'...'`) e fazer o redeploy. O Docker Compose lê
    aspas simples como texto literal; **conferir** se o Dokploy as mantém (passo 2).
 2. No terminal da VM, conferir o tamanho e o início, sem mostrar a chave:
@@ -124,6 +124,43 @@ grava o endereço nem o telefone digitado.
 
 **No computador (desenvolvimento):** User Secrets, com aspas **simples** para o terminal não interpretar o `$`:
 `dotnet user-secrets set "Asaas:ApiKey" '<chave do Sandbox>' --project AgendaFotografo.WebApi`
+
+### Virada para produção (plano 38)
+
+**Antes**
+1. Conta do Asaas aprovada, com nome, CNPJ, e-mail, endereço e telefone corretos: a página da fatura mostra esses dados ao cliente.
+2. Taxas conferidas na conta e preços definidos.
+3. Backup do banco. (A política de privacidade já foi aprovada e ativada em 28/12/2026.)
+
+**Preparar, com o bloqueio desligado**
+
+4. Publicar o sistema com `AGENDA_ASAAS_APIKEY` vazia.
+5. Pôr os preços nos planos (aparecem na landing na hora).
+6. Ver em "Assinantes" os filtros "Serão bloqueadas ao ligar" e "Sem prazo". **Atenção**: conta criada pelo site num plano que estava com R$ 0
+   ficou "Sem prazo", ou seja, grátis para sempre, até alguém pôr uma data.
+7. Dar 30 dias a cada conta com teste vencido, pela ficha, e avisar as pessoas. **Exceção (28/12/2026)**: os dois parceiros da aplicação
+   (contas `eduardokopp3367` e `patricg3`) ficam "Sem prazo". Já feito no zeus; **repetir no banco de produção**, que é outro.
+8. Criar a chave de produção com permissão de clientes, checkout, assinaturas (ler e remover) e cobranças. Guardar num gerenciador de senhas.
+9. No Dokploy, preencher juntos a chave (entre aspas simples), `AGENDA_ASAAS_URLBASE` de produção e `AGENDA_ASAAS_WEBHOOK_TOKEN`; conferir o
+   `$` (passos acima).
+10. Cadastrar o webhook sem `www`, em modo sequencial, com os eventos acima.
+11. "Pagamentos" deve mostrar "Asaas conectado (Produção)" e avisos ligados.
+
+**Compra real**, com uma conta própria de teste vencido
+
+12. Assinar com cartão real. Conferir o nome exibido, a volta para o site, o aviso recebido e o "pago até".
+13. Trocar o cartão se a próxima cobrança permitir, cancelar pela tela e estornar no painel.
+14. Conferir o host da fatura (o sistema aceita `asaas.com` e `www.asaas.com`). Se for outro, corrigir antes de seguir.
+
+**Ligar**
+
+15. Conferir que "Serão bloqueadas ao ligar" está vazio ou só com quem deve ser bloqueado.
+16. Pôr `AGENDA_ASAAS_BLOQUEIO=true` e acompanhar "Pagamentos" e o filtro nos primeiros dias.
+
+**Se der problema**: voltar `AGENDA_ASAAS_BLOQUEIO` para `false`. **Não apagar a chave** com assinaturas ativas: o Asaas continuaria cobrando,
+e ninguém conseguiria cancelar pela tela.
+
+**Pronto quando**: uma assinatura real foi paga, cancelada e estornada, e o bloqueio está ligado sem atingir quem está em dia.
 
 ## Acessar o banco pelo DBeaver (túnel SSH)
 
@@ -285,6 +322,10 @@ O cadastro e o login com Google usam o botão oficial (Google Identity Services,
 - **Antes de publicar o plano 26**: os 3 planos do seed (Gratuito, Fotógrafo pago e Organizador completo) nascem com **R$ 0,00**. Ajustar os valores dos planos pagos pela tela do Admin (Planos) **antes de publicar**: até lá eles aparecem como "Grátis" na vitrine e as contas novas nascem **sem teste grátis** (teste só em plano com valor maior que 0). **Se o seed do plano 24 já rodou nesse banco**, os planos antigos não são renomeados nem reordenados pelo seed: o Gratuito novo empata na ordem 1 com o "Coordenador completo" (sem destaque) e o "Fotógrafo" fica fora da vitrine. Pela mesma tela, conferir em cada plano o **nome** ("Gratuito", "Fotógrafo pago", "Organizador completo"), a **ordem** (1, 2, 3), o **destaque** (só no Organizador completo) e o **"Mostrar na landing"** ligado nos três; a vitrine reflete as mudanças em até cerca de 1 min.
 
 - **Convite do fotógrafo (plano 28)**: o link `https://quemclica.com.br/sign-up/fotografo` é rota do SPA e é servido pelo `location /` do Nginx (fallback para `index.html`, como `/sign-up` e `/sign-in`): **o `nginx.conf` e o compose não mudam**. O link já é enviado aos fotógrafos pelo coordenador, então a URL deve ser permanente (se um dia mudar, deixar redirecionamento). Sem migration nova.
+
+- **Política de privacidade (plano 37)**: aprovada em 28/12/2026 e publicada em `/privacidade` (`landing/privacidade.html`; `/privacidade/` e
+  `/landing/privacidade.html` respondem 301). Depois do deploy, deve abrir sem login, também ao recarregar. O texto cita a **OpenAI**, usada em
+  produção (chave `sk-`, sem `AGENDA_IA_PROVEDOR`). Se a IA passar a ser outra, atualizar a página antes.
 
 ### Conferir depois do deploy
 

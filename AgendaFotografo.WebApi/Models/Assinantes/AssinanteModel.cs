@@ -60,4 +60,16 @@ public class AssinanteModel
     public SituacaoPagamento? AssinaturaPagamento { get; set; }
     public DateOnly? AssinaturaPagoAte { get; set; }
     public DateOnly? AssinaturaPrimeiraCobranca { get; set; }
+
+    /// <summary>Bloqueio por pagamento (plano 37), somente saída; nulo = a conta não seria bloqueada.</summary>
+    public AcessoPagamento? AcessoPagamento { get; set; }
+
+    /// <summary>Motivo do bloqueio (plano 37), somente saída; só vem junto com <c>AcessoPagamento</c>.</summary>
+    public MotivoBloqueio? AcessoMotivo { get; set; }
+
+    /// <summary>Pendência no Asaas (plano 37), somente saída.</summary>
+    public PendenciaAssinatura? AssinaturaPendencia { get; set; }
+
+    /// <summary>Última conferência no Asaas que terminou com sucesso (plano 37), somente saída e só na ficha.</summary>
+    public DateTime? AssinaturaConferidaEm { get; set; }
 }

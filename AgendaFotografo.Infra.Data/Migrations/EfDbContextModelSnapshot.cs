@@ -187,6 +187,9 @@ namespace AgendaFotografo.Infra.Data.Migrations
                     b.Property<DateOnly?>("ASN_PAGO_ATE")
                         .HasColumnType("date");
 
+                    b.Property<int?>("ASN_PENDENCIA")
+                        .HasColumnType("int");
+
                     b.Property<Guid>("ASN_PLANO_ID")
                         .HasColumnType("char(36)");
 

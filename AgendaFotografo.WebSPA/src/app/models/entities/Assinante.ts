@@ -1,4 +1,7 @@
 /* eslint-disable @typescript-eslint/naming-convention */
+import { AcessoPagamento } from 'app/models/enums/AcessoPagamento';
+import { MotivoBloqueio } from 'app/models/enums/MotivoBloqueio';
+import { PendenciaAssinatura } from 'app/models/enums/PendenciaAssinatura';
 import { SituacaoPagamento } from 'app/models/enums/SituacaoPagamento';
 import { StatusAssinatura } from 'app/models/enums/StatusAssinatura';
 
@@ -38,6 +41,14 @@ export class Assinante {
     AssinaturaPagoAte?: string | null;
     /** "AAAA-MM-DD" ou null. */
     AssinaturaPrimeiraCobranca?: string | null;
+    /** Plano 37, só saída: null = a conta não seria bloqueada por pagamento. */
+    AcessoPagamento?: AcessoPagamento | null;
+    /** Só vem junto com o AcessoPagamento. */
+    AcessoMotivo?: MotivoBloqueio | null;
+    /** Plano 37, só saída. */
+    AssinaturaPendencia?: PendenciaAssinatura | null;
+    /** Plano 37, só na ficha: última conferência no Asaas que deu certo. */
+    AssinaturaConferidaEm?: string | null;
     /** Só saída, só no Atualizar (plano 32): a ficha foi salva, mas o Asaas não foi atualizado. */
     AvisoAsaas?: string | null;
     /** Só entrada, só no Atualizar (plano 32): o ASS_CPF_CNPJ que a API devolveu à ficha (null = sem documento). */

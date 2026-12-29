@@ -50,14 +50,22 @@
                 <mat-icon class="icon-size-5 shrink-0 text-primary-700" svgIcon="heroicons_outline:information-circle"></mat-icon>
                 <span>Os módulos mudam na hora.</span>
             </div>
+
+            <div *ngIf="precisaCancelar" role="alert" class="flex items-start gap-2 p-3 rounded-lg border border-red-200 bg-red-50 text-red-800 text-sm">
+                <mat-icon class="icon-size-5 shrink-0 text-current" svgIcon="heroicons_outline:exclamation-circle"></mat-icon>
+                <div class="flex min-w-0 flex-col gap-1">
+                    <span class="font-medium">Esta conta tem uma assinatura ativa.</span>
+                    <span>{{ textoCancelamento }}</span>
+                </div>
+            </div>
         </div>
     </ng-container>
 </mat-dialog-content>
 
 <mat-dialog-actions class="!flex-wrap !justify-end gap-2">
-    <button mat-button type="button" [disabled]="salvando" (click)="cancelar()">Cancelar</button>
-    <button mat-flat-button color="primary" type="button" [disabled]="!podeSalvar" (click)="salvar()">
+    <button mat-button type="button" [disabled]="salvando" (click)="cancelar()">{{ precisaCancelar ? 'Voltar' : 'Cancelar' }}</button>
+    <button mat-flat-button [color]="precisaCancelar ? 'warn' : 'primary'" type="button" [disabled]="!podeSalvar" (click)="salvar()">
         <mat-progress-spinner *ngIf="salvando" diameter="20" mode="indeterminate"></mat-progress-spinner>
-        <span *ngIf="!salvando">Salvar</span>
+        <span *ngIf="!salvando">{{ precisaCancelar ? 'Cancelar a assinatura e continuar' : 'Salvar' }}</span>
     </button>
 </mat-dialog-actions>

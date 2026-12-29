@@ -13,15 +13,16 @@ import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { ActivatedRoute, Router } from '@angular/router';
 import { NgxMaskDirective, provideNgxMask } from 'ngx-mask';
-import { Observable, Subject, takeUntil } from 'rxjs';
+import { Observable, Subject, finalize, takeUntil, tap } from 'rxjs';
 import { PlanoOpcao } from 'app/models/DTOs/responses/PlanoOpcao';
 import { Assinante } from 'app/models/entities/Assinante';
 import { AssinanteService } from 'app/services/assinante.service';
 import { ORIGEM_ASSINANTE_ROTULO } from 'app/models/enums/OrigemAssinante';
 import { TipoAssinante } from 'app/models/enums/TipoAssinante';
-import { formatarDataIso, parseDataIso } from 'app/utils/data-evento';
+import { formatarDataIso, hojeIso, parseDataIso, somarDiasIso } from 'app/utils/data-evento';
 import { SeloAssinatura, seloAssinatura } from 'app/utils/assinatura';
 import { testeEmAlerta, textoTeste } from 'app/utils/teste-gratis';
+import { assinaturaVigente, selosPagamento } from 'app/utils/assinatura-admin';
 import { GenericValidator } from 'app/utils/GenericValidator';
 import { emailTolerante } from 'app/utils/email-validator';
 import { mensagemErro } from 'app/utils/mensagem-erro';
@@ -49,8 +50,9 @@ export class AssinanteDetailsComponent implements OnInit, OnDestroy {
     form: FormGroup;
     // Preenchido na edição (vem do resolver e é atualizado pelas ações Bloquear/Reativar/Redefinir).
     assinante?: Assinante;
-    /** Plano 34: só o `Obter` traz a assinatura; as ações da ficha não a mudam. */
+    /** Planos 34 e 37: selo da assinatura e selos de bloqueio por pagamento e pendência. */
     selo: SeloAssinatura | null = null;
+    selos: SeloAssinatura[] = [];
     readonly testeMin = new Date(2000, 0, 1);
     readonly testeMax = new Date(2100, 11, 31);
     readonly origemRotulo = ORIGEM_ASSINANTE_ROTULO;
@@ -107,8 +109,7 @@ export class AssinanteDetailsComponent implements OnInit, OnDestroy {
             const assinante = data['data']?.assinante as Assinante | undefined;
             this.planos = data['data']?.planos ?? [];
             if (assinante) {
-                this.assinante = assinante;
-                this.selo = seloAssinatura(assinante);
+                this.mostrar(assinante);
                 this._documentoAoAbrir = assinante.ASS_CPF_CNPJ ?? null;
                 this.aplicarDocumento(assinante);
                 this.form.reset({
@@ -124,6 +125,7 @@ export class AssinanteDetailsComponent implements OnInit, OnDestroy {
             } else {
                 this.assinante = undefined;
                 this.selo = null;
+                this.selos = [];
                 this._documentoAoAbrir = null;
                 this.form.get('ASS_CPF_CNPJ')!.setValidators([GenericValidator.isValidCpfOrCnpj()]);
                 // Criado pelo Admin: o padrão é sem prazo.
@@ -139,7 +141,7 @@ export class AssinanteDetailsComponent implements OnInit, OnDestroy {
     }
 
     salvar(): void {
-        if (this.salvando) {
+        if (this.salvando || this.acaoEmAndamento) {
             return;
         }
         if (this.form.invalid) {
@@ -162,15 +164,18 @@ export class AssinanteDetailsComponent implements OnInit, OnDestroy {
         this.salvando = true;
         if (body.Id) {
             body.DocumentoAoAbrir = this._documentoAoAbrir;
-            this._service.Update(body).subscribe({
-                next: salvo => {
-                    this.salvando = false;
-                    // Plano 32: a ficha foi salva; o AvisoAsaas só avisa que o Asaas não foi atualizado (não é erro).
-                    this._snackBar.open(salvo?.AvisoAsaas || 'Assinante salvo com sucesso.', 'X', { duration: salvo?.AvisoAsaas ? 10000 : 4000 });
-                    this._service.NotificarAlteracao();
-                    this.voltar();
-                },
-                error: error => this.falhaAoSalvar(error),
+            // Plano 37: tirar a data ("Sem prazo") de conta com assinatura cancela a assinatura antes, num passo só.
+            const viraSemPrazo = !this.ehFotografo && !body.ASS_TESTE_ATE && !!this.assinante!.ASS_TESTE_ATE;
+            const conta = { ...this.assinante!, Id: body.Id, AssinaturaStatus: viraSemPrazo ? this.assinante!.AssinaturaStatus : null };
+            const salvar = (): Observable<Assinante> => this._service.Update(body).pipe(tap(salvo => {
+                // Plano 32: a ficha foi salva; o AvisoAsaas só avisa que o Asaas não foi atualizado (não é erro).
+                this._snackBar.open(salvo?.AvisoAsaas || 'Assinante salvo com sucesso.', 'X', { duration: salvo?.AvisoAsaas ? 10000 : 4000 });
+                this._service.NotificarAlteracao();
+                this.voltar();
+            }));
+            this._acoes.salvarFicha(conta, salvar).pipe(finalize(() => (this.salvando = false))).subscribe(atualizado => {
+                this.mostrar(atualizado);
+                this.receberDocumento(atualizado);
             });
             return;
         }
@@ -191,6 +196,34 @@ export class AssinanteDetailsComponent implements OnInit, OnDestroy {
         });
     }
 
+    /** Plano 37: a assinatura só pode ser cancelada quando está vigente. */
+    get temAssinaturaVigente(): boolean {
+        return assinaturaVigente(this.assinante?.AssinaturaStatus);
+    }
+
+    /** "Conferir agora": conta com plano, ou a que já teve assinatura. */
+    get podeConferir(): boolean {
+        return !this.ehFotografo || !!this.assinante?.AssinaturaStatus || !!this.assinante?.AssinaturaPendencia;
+    }
+
+    conferirAssinatura(): void {
+        this.executar(this._acoes.conferirAssinatura(this.assinante!));
+    }
+
+    cancelarAssinatura(): void {
+        this.executar(this._acoes.cancelarAssinatura(this.assinante as any));
+    }
+
+    /** Plano 37: prazo de 30 dias contados de hoje ou da data atual, o que for maior. Só vale depois de salvar. */
+    somarTrintaDias(): void {
+        const atual = this.form.get('ASS_TESTE_ATE')!.value as Date | null;
+        const hoje = hojeIso();
+        const base = atual && formatarDataIso(atual) > hoje ? formatarDataIso(atual) : hoje;
+        this.form.get('SEM_PRAZO')!.setValue(false);
+        this.form.get('ASS_TESTE_ATE')!.setValue(parseDataIso(somarDiasIso(base, 30)));
+        this.form.markAsDirty();
+    }
+
     bloquear(): void {
         this.executar(this._acoes.bloquear(this.assinante as any));
     }
@@ -206,13 +239,13 @@ export class AssinanteDetailsComponent implements OnInit, OnDestroy {
     // Plano 24: troca de plano ou Gratuito. A resposta pode mudar o tipo da conta: ajusta o CPF/CNPJ obrigatório e o teste,
     // sem mexer nos outros campos (edições em andamento continuam).
     alterarPlano(): void {
-        if (this.acaoEmAndamento || !this.assinante?.Id) {
+        if (this.acaoEmAndamento || this.salvando || !this.assinante?.Id) {
             return;
         }
         this.acaoEmAndamento = true;
         this._acoes.alterarPlano(this.assinante as any).subscribe({
             next: atualizado => {
-                this.assinante = atualizado;
+                this.mostrar(atualizado);
                 this.receberDocumento(atualizado);
                 this.aplicarDocumento(atualizado);
                 this.form.get('ASS_CPF_CNPJ')!.updateValueAndValidity({ emitEvent: false });
@@ -296,13 +329,19 @@ export class AssinanteDetailsComponent implements OnInit, OnDestroy {
         this.acaoEmAndamento = true;
         acao.subscribe({
             next: atualizado => {
-                this.assinante = atualizado;
+                this.mostrar(atualizado);
                 this.receberDocumento(atualizado);
                 this.acaoEmAndamento = false;
             },
             error: () => (this.acaoEmAndamento = false),
             complete: () => (this.acaoEmAndamento = false),
         });
+    }
+
+    private mostrar(assinante: Assinante): void {
+        this.assinante = assinante;
+        this.selo = seloAssinatura(assinante);
+        this.selos = selosPagamento(assinante);
     }
 
     private falhaAoSalvar(error: any): void {
